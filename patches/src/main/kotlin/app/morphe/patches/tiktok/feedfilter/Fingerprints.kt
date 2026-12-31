@@ -1139,7 +1139,7 @@ internal object SearchCardViewHolderConstructorFingerprint : Fingerprint(
     returnType = "V",
     parameters = listOf(
         "Landroid/view/View;",
-        "Landroidx/lifecycle/LifecycleOwner;",
+        "L",
         "L",
         SEARCH_CARD_PROTOCOL_CLASS_DESCRIPTOR,
         "Lkotlin/jvm/functions/Function0;",
