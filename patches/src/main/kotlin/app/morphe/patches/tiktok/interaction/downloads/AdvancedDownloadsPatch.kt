@@ -320,8 +320,19 @@ private fun hookNativeDownloadProgress() {
     val instructions = PhotoVideoConversionFingerprint.method.implementation!!.instructions.toList()
     val calls = instructions.mapNotNull { it.getReference<MethodReference>() }
     val factory = calls.single { it.parameterTypes.map(CharSequence::toString) == listOf("I", AWEME, "I", "I") }
-    val channel = calls.single { it.parameterTypes.map(CharSequence::toString) == listOf(STRING) &&
-        it.returnType == "Lcom/ss/android/ugc/aweme/arch/widgets/base/NextLiveData;" }
+    val videoStatusIndex = instructions.indexOfFirst {
+        it.getReference<StringReference>()?.string == "video_download_status"
+    }
+    // 48.4.2 obfuscated NextLiveData to LX/05Q4;, so resolve the channel getter directly after the
+    // "video_download_status" string when NextLiveData isn't named.
+    val channel = calls.firstOrNull {
+        it.parameterTypes.map(CharSequence::toString) == listOf(STRING) &&
+            it.returnType == "Lcom/ss/android/ugc/aweme/arch/widgets/base/NextLiveData;"
+    } ?: instructions.drop(videoStatusIndex + 1).firstNotNullOf { instruction ->
+        instruction.getReference<MethodReference>()?.takeIf {
+            it.parameterTypes.map(CharSequence::toString) == listOf(STRING) && it.returnType.startsWith("L")
+        }
+    }
     val bus = instructions.mapNotNull { it.getReference<FieldReference>() }
         .distinct().single { it.type == channel.definingClass }
     check(calls.any { it.name == "postValue" && it.parameterTypes.map(CharSequence::toString) == listOf("Ljava/lang/Object;") })

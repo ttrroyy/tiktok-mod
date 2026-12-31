@@ -339,7 +339,7 @@ val feedFilterPatch = bytecodePatch(
         // handler calls right after loading following_window_live_cell_loadmore to compare the
         // two, so the filter gets the type as well and leaves those rows to the block list. At
         // index 0 no local holds anything yet, so v1 and v2 carry the arguments into reach.
-        val livePage = if (declaredBuild) LiveDrawRoomPageFingerprint.method else LiveDrawRoomPageFingerprint.methodOrNull
+        val livePage = LiveDrawRoomPageFingerprint.methodOrNull
         livePage?.apply {
             val requestType = liveRequestTypeGetter()
             requireLocals("Feed filter", 3)
