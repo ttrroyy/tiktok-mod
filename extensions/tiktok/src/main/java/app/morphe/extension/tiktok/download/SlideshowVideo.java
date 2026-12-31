@@ -53,6 +53,8 @@ public final class SlideshowVideo {
     private static final int[][] FALLBACK_SIDES = {{1280, 720}, {960, 540}};
     /** The shortest a pass of a repeated sound counts as. */
     static final long MIN_LOOP_US = 100_000L;
+    /** Upper bound on stretching a photo slideshow to match a single sound track (10 minutes). */
+    static final long MAX_AUDIO_DURATION_US = 600_000_000L;
 
     private static final Set<String> ACTIVE = Collections.newSetFromMap(new ConcurrentHashMap<String, Boolean>());
 
@@ -189,9 +191,10 @@ public final class SlideshowVideo {
     }
 
     /**
-     * Draws the video, adds the sound when it can and publishes the one file. Nothing reaches the
-     * gallery until the MP4 is finished, so a failure anywhere leaves only temporary files, and
-     * those go here.
+     * Fetches the sound first so the slideshow can run for the full track length instead of
+     * truncating the audio to a few seconds per photo, then draws the video, muxes the sound
+     * and publishes one MP4. Nothing reaches the gallery until the MP4 is finished, so a
+     * failure anywhere leaves only temporary files, and those go here.
      */
     private static MediaFileWriter.Saved make(Context app, List<List<String>> photos, List<String> sound,
             int seconds, String name, String path, SaveProgress progress, boolean[] silent) throws IOException {
@@ -200,23 +203,40 @@ public final class SlideshowVideo {
         List<File> temporary = new ArrayList<>();
         try {
             MediaBudget.checkDiskSpace(app.getCacheDir(), -1L);
-            File video = temp(app, temporary, ".mp4");
-            drawPhotos(app, photos, seconds, video, progress, temporary);
-            File result = video;
-            try {
-                if (sound.isEmpty()) throw new IOException("The post lists no sound");
-                File fetched = temp(app, temporary, ".tmp");
-                RemoteMedia.fetch(sound, fetched, RemoteMedia.Kind.AUDIO);
-                File track = temp(app, temporary, ".m4a");
-                SlideshowEncoder.soundTrack(fetched, track, durationUs(photos.size(), seconds));
-                File muxed = temp(app, temporary, ".mp4");
-                TrackMuxer.combine(video, track, muxed);
-                result = muxed;
-            } catch (MediaBudget.StopException stop) {
-                throw stop;
-            } catch (IOException | RuntimeException noSound) {
-                Logger.printException(() -> "The photo video goes out without its sound", noSound);
+            File fetchedSound = null;
+            long audioDurationUs = 0L;
+            if (!sound.isEmpty()) {
+                try {
+                    fetchedSound = temp(app, temporary, ".tmp");
+                    RemoteMedia.fetch(sound, fetchedSound, RemoteMedia.Kind.AUDIO);
+                    audioDurationUs = SlideshowEncoder.soundDurationUs(fetchedSound);
+                } catch (MediaBudget.StopException stop) {
+                    throw stop;
+                } catch (IOException | RuntimeException noSound) {
+                    Logger.printException(() -> "The photo video goes out without its sound", noSound);
+                    fetchedSound = null;
+                    silent[0] = true;
+                }
+            } else {
                 silent[0] = true;
+            }
+            long targetDurationUs = videoDurationUs(photos.size(), seconds, audioDurationUs);
+            File video = temp(app, temporary, ".mp4");
+            drawPhotos(app, photos, seconds, targetDurationUs, video, progress, temporary);
+            File result = video;
+            if (fetchedSound != null) {
+                try {
+                    File track = temp(app, temporary, ".m4a");
+                    SlideshowEncoder.soundTrack(fetchedSound, track, targetDurationUs);
+                    File muxed = temp(app, temporary, ".mp4");
+                    TrackMuxer.combine(video, track, muxed);
+                    result = muxed;
+                } catch (MediaBudget.StopException stop) {
+                    throw stop;
+                } catch (IOException | RuntimeException noSound) {
+                    Logger.printException(() -> "The photo video goes out without its sound", noSound);
+                    silent[0] = true;
+                }
             }
             return MediaFileWriter.publishForResult(app, result, name, "video/mp4", path, true);
         } finally {
@@ -233,8 +253,8 @@ public final class SlideshowVideo {
     }
 
     /** Cache the sources once so a reclaimed codec can retry without fetching signed URLs again. */
-    private static void drawPhotos(Context app, List<List<String>> photos, int seconds, File output,
-            SaveProgress progress, List<File> temporary) throws IOException {
+    private static void drawPhotos(Context app, List<List<String>> photos, int seconds, long targetDurationUs,
+            File output, SaveProgress progress, List<File> temporary) throws IOException {
         List<File> files = new ArrayList<>();
         for (int i = 0; i < photos.size(); i++) {
             MediaBudget.check(null);
@@ -249,8 +269,8 @@ public final class SlideshowVideo {
         } finally {
             first.recycle();
         }
-        MediaBudget.deadline().allowAtLeast(renderTimeMs(photos.size(), seconds));
-        renderWithFallback(sizes, (size, codec) -> renderPhotos(files, seconds, output, progress, size, codec));
+        MediaBudget.deadline().allowAtLeast(renderTimeMs(targetDurationUs));
+        renderWithFallback(sizes, (size, codec) -> renderPhotos(files, seconds, targetDurationUs, output, progress, size, codec));
     }
 
     interface Render { void run(int[] size, String codec) throws IOException; }
@@ -278,14 +298,20 @@ public final class SlideshowVideo {
     }
 
     static long renderTimeMs(int photos, int seconds) {
-        return Math.min(MediaBudget.MOVING_CEILING_MS,
-                MediaBudget.JOB_DEADLINE_MS + durationUs(photos, seconds) / 500);
+        return renderTimeMs(durationUs(photos, seconds));
     }
 
-    private static void renderPhotos(List<File> photos, int seconds, File output,
+    static long renderTimeMs(long durationUs) {
+        return Math.min(MediaBudget.MOVING_CEILING_MS,
+                MediaBudget.JOB_DEADLINE_MS + Math.max(0L, durationUs) / 500);
+    }
+
+    private static void renderPhotos(List<File> photos, int seconds, long targetDurationUs, File output,
             SaveProgress progress, int[] size, String codec) throws IOException {
-        int perPhoto = framesPerPhoto(seconds);
-        long total = (long) perPhoto * photos.size();
+        int[] photoFrames = framesForPhotos(photos.size(), framesPerPhoto(seconds), targetDurationUs);
+        long total = 0;
+        for (int count : photoFrames) total += count;
+        final long totalFrames = Math.max(1L, total);
         SlideshowEncoder encoder = null;
         Bitmap frame = null, previous = null, photo = null;
         try {
@@ -295,12 +321,13 @@ public final class SlideshowVideo {
             Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
             SlideshowEncoder.Progress drawn = count -> {
                 MediaBudget.moved(null);
-                progress.transfer(total + count * 9, total * 10);
+                progress.transfer(totalFrames + count * 9, totalFrames * 10);
             };
             for (int i = 0; i < photos.size(); i++) {
                 MediaBudget.check(null);
                 photo = decode(photos.get(i), new int[]{encoder.width, encoder.height});
                 if (photo == null) throw new IOException("Photo " + (i + 1) + " could not be decoded");
+                int perPhoto = photoFrames[i];
                 int transition = previous == null ? 0 : Math.min(SWIPE_FRAMES, perPhoto);
                 for (int step = 1; step <= transition; step++) {
                     drawSwipe(canvas, previous, photo, frame.getWidth(), frame.getHeight(), paint,
@@ -458,9 +485,36 @@ public final class SlideshowVideo {
         return index * 1_000_000_000L / fps;
     }
 
-    /** How long the video runs, which is where the sound is cut. */
+    /** How long the video runs from the photo count and seconds-per-photo setting alone. */
     static long durationUs(int photos, int seconds) {
         return (long) photos * seconds * 1_000_000L;
+    }
+
+    /**
+     * How long a photo video runs when its sound track length is known: never shorter than the
+     * full track (capped at {@link #MAX_AUDIO_DURATION_US}) so saving a photo or slideshow with
+     * sound keeps the whole track instead of trimming it to a few seconds.
+     */
+    static long videoDurationUs(int photos, int seconds, long audioDurationUs) {
+        long base = durationUs(photos, seconds);
+        if (audioDurationUs <= base) return base;
+        return Math.min(audioDurationUs, MAX_AUDIO_DURATION_US);
+    }
+
+    /** Distributes {@code targetDurationUs} evenly across all photos, keeping at least {@code basePerPhoto}. */
+    static int[] framesForPhotos(int count, int basePerPhoto, long targetDurationUs) {
+        int[] result = new int[Math.max(0, count)];
+        if (count <= 0) return result;
+        long baseTotal = (long) count * Math.max(1, basePerPhoto);
+        long targetTotal = Math.round(Math.max(0L, targetDurationUs) * (double) FPS / 1_000_000.0);
+        long total = Math.max(baseTotal, targetTotal);
+        long each = total / count;
+        long remainder = total % count;
+        for (int i = 0; i < count; i++) {
+            long value = each + (i < remainder ? 1 : 0);
+            result[i] = (int) Math.min(Integer.MAX_VALUE, Math.max(1L, value));
+        }
+        return result;
     }
 
     /** Samples, per channel, that fit in {@code limitUs} at {@code sampleRate}. */

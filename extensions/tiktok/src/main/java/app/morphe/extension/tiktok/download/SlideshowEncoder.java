@@ -183,6 +183,27 @@ final class SlideshowEncoder implements Closeable {
     }
 
     /**
+     * Reads the duration of the first audio track in {@code source}, in microseconds, or 0 when
+     * the container does not report one.
+     */
+    static long soundDurationUs(File source) {
+        if (source == null || !source.isFile()) return 0L;
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(source.getAbsolutePath());
+            MediaFormat format = selectAudio(extractor);
+            if (!format.containsKey(MediaFormat.KEY_DURATION)) return 0L;
+            long duration = format.getLong(MediaFormat.KEY_DURATION);
+            return Math.max(0L, duration);
+        } catch (IOException | RuntimeException unreadable) {
+            Logger.printInfo(() -> "Could not read the sound duration: " + unreadable);
+            return 0L;
+        } finally {
+            extractor.release();
+        }
+    }
+
+    /**
      * Writes the sound in {@code source} to {@code output} as AAC in an MP4 container, cut at
      * {@code limitUs}. The sound comes as an MP3 more often than not, and the muxer takes AAC, so
      * it's decoded and encoded again rather than copied. A sound shorter than the photos starts

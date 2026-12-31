@@ -1367,7 +1367,9 @@ public final class FeedItemsFilter {
             activeContentFilters.remove(SIM_REGION_FILTER);
         }
         List<IFilter> activeRangeFilters = getActiveFilters(RANGE_FILTERS);
-        if (activeContentFilters.isEmpty() && activeRangeFilters.isEmpty()) {
+        boolean hashtagBoost = forYou && owner instanceof FeedItemList
+                && isMainFeedList((FeedItemList) owner) && PreferredHashtagsFilter.isActive();
+        if (activeContentFilters.isEmpty() && activeRangeFilters.isEmpty() && !hashtagBoost) {
             FeedCapture.noRules(source);
             return;
         }
@@ -1524,6 +1526,12 @@ public final class FeedItemsFilter {
             rangeKept.add(qualityFallback);
         }
         List kept = rangeKept;
+        boolean reordered = false;
+        if (hashtagBoost) {
+            List prioritized = PreferredHashtagsFilter.prioritizeBatch(kept, extractor, capture);
+            reordered = prioritized != kept;
+            kept = prioritized;
+        }
         int removed = initialSize - kept.size();
 
         // A batch filtered down to nothing is legitimate. Hide livestreams over a LIVE-only
@@ -1539,7 +1547,7 @@ public final class FeedItemsFilter {
         }
 
         List resultList = list;
-        if (removed > 0) {
+        if (removed > 0 || reordered) {
             try {
                 list.clear();
                 list.addAll(kept);
@@ -2120,6 +2128,11 @@ public final class FeedItemsFilter {
         if (!exceptions.isEmpty()) {
             if (builder.length() > 0) builder.append('|');
             builder.append(exceptions);
+        }
+        String hashtags = PreferredHashtagsFilter.maskToken();
+        if (!hashtags.isEmpty()) {
+            if (builder.length() > 0) builder.append('|');
+            builder.append(hashtags);
         }
         return builder.toString();
     }

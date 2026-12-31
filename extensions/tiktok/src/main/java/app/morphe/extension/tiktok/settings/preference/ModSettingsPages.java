@@ -26,6 +26,7 @@ public final class ModSettingsPages {
         ModSettingsPages m = new ModSettingsPages(context, target);
         switch (page) {
             case "REGION": m.region(); break;
+            case "RECOMMENDATIONS": m.recommendations(); break;
             case "DOWNLOADS": m.downloads(); break;
             case "FEED_FILTER": m.feed(); break;
             case "BEHAVIOR": m.fonts(); break;
@@ -63,7 +64,6 @@ public final class ModSettingsPages {
         enabled.setOnPreferenceChangeListener((preference, value) -> {
             Settings.REGION_SPOOF.save(Boolean.TRUE.equals(value));
             Settings.REGION_REQUEST_SPOOF.save(Boolean.TRUE.equals(value));
-            Settings.SIM_SPOOF_FEED_REAL.save(false);
             return true;
         });
         add(enabled);
@@ -78,8 +78,6 @@ public final class ModSettingsPages {
         refreshCountry(country);
         country.setOnPreferenceClickListener(row -> { chooseCountry(row); return true; });
         add(country);
-        add(new TogglePreference(context, "Force SIM country feed",
-                "Only videos TikTok marks with the selected country stay in For You. The feed can be empty if no videos match.", Settings.FORCE_SIM_REGION));
         PreferenceCategory source = new SimSpoofPreferenceCategory(context, scratch());
         List<Preference> advancedRows = new ArrayList<>();
         for (int i = 0; i < source.getPreferenceCount(); i++) {
@@ -121,7 +119,6 @@ public final class ModSettingsPages {
                     Settings.SIM_SPOOF_ISO.save(p.iso);
                     Settings.SIMSPOOF_MCCMNC.save(p.mccMnc);
                     Settings.SIMSPOOF_OP_NAME.save(p.operatorName);
-                    Settings.SIM_SPOOF_FEED_REAL.save(false);
                     Settings.REGION_SPOOF.save(true);
                     Settings.REGION_REQUEST_SPOOF.save(true);
                     refreshCountry(row);
@@ -130,6 +127,29 @@ public final class ModSettingsPages {
                 }).setNegativeButton(L10n.t(context, "Cancel"), null).create();
         dialog.show();
         SettingsUi.styleStandardAlertDialog(dialog);
+    }
+    private void recommendations() {
+        add(new TogglePreference(context, "Keep recommendations on real SIM",
+                "Keeps For You requests on your real SIM, locale and time zone so region spoofing does not distort recommendations.",
+                Settings.SIM_SPOOF_FEED_REAL));
+        add(new TogglePreference(context, "Force SIM country feed",
+                "Only videos TikTok marks with the selected country stay in For You. The feed can be empty if no videos match.",
+                Settings.FORCE_SIM_REGION));
+        PreferenceCategory filter = new FeedFilterPreferenceCategory(context, scratch());
+        take(filter, "Hide unpersonalized For You videos");
+        heading("Preferred hashtags");
+        add(new TogglePreference(context, "Prioritize preferred hashtags",
+                "Keeps videos with your chosen hashtags as the majority of each For You batch. TikTok chooses recommendations server-side; batches with no matches stay untouched.",
+                Settings.PREFERRED_HASHTAGS_ENABLED));
+        add(new InputTextPreference(context, "Preferred hashtags",
+                "Hashtags separated by commas or spaces, e.g. #cars, #edits, #music.",
+                Settings.PREFERRED_HASHTAGS)
+                .withCheck(app.morphe.extension.tiktok.feedfilter.PreferredHashtagsFilter::problem));
+        add(new NumberInputPreference(context, "Preferred hashtags share",
+                "Target share of matching videos in each For You batch (50–100%). Default is 85%.",
+                Settings.PREFERRED_HASHTAGS_SHARE, "%1$s%%"));
+        heading("Countries and languages");
+        take(filter, "Only from these countries", "Never from these countries", "Only these caption languages");
     }
     private void downloads() {
         PreferenceCategory source = new DownloadsPreferenceCategory(context, scratch());

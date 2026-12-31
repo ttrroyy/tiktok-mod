@@ -148,6 +148,7 @@ public class TikTokPreferenceFragment extends AbstractPreferenceFragment {
         INBOX("Inbox", "Choose which rows and controls appear", SettingsMenuPreference.Icon.INBOX),
         PRIVACY("Privacy", "Tracking, device access and links", SettingsMenuPreference.Icon.PRIVACY),
         REGION("Region", "Country and network preferences", SettingsMenuPreference.Icon.REGION),
+        RECOMMENDATIONS("Recommendations", "For You feed region and preferred hashtags", SettingsMenuPreference.Icon.FILTER),
         BEHAVIOR("Fonts", "Layout, search, profile and system", SettingsMenuPreference.Icon.BEHAVIOR),
         DIAGNOSTICS("Mod diagnostics", "Logging, hook status and reports", SettingsMenuPreference.Icon.DIAGNOSTICS),
         BACKUP("Backup and restore", "Save, restore, reset and undo your settings", SettingsMenuPreference.Icon.BACKUP);
@@ -176,6 +177,7 @@ public class TikTokPreferenceFragment extends AbstractPreferenceFragment {
                 case INBOX: return InboxPreferenceCategory.isAvailable();
                 case PRIVACY: return PrivacyPreferenceCategory.isAvailable();
                 case REGION: return SimSpoofPreferenceCategory.isAvailable();
+                case RECOMMENDATIONS: return SimSpoofPreferenceCategory.isAvailable() || FeedFilterPreferenceCategory.isAvailable();
                 case BEHAVIOR: return ExtensionPreferenceCategory.isAvailable();
                 case DIAGNOSTICS: return DebugPreferenceCategory.isAvailable();
                 case BACKUP:
@@ -1483,7 +1485,7 @@ public class TikTokPreferenceFragment extends AbstractPreferenceFragment {
     private void createMasterMenu(Context context, PreferenceScreen screen) {
         masterHeader = SettingsHeaderPreference.master(context, this::closeSettings);
         screen.addPreference(masterHeader);
-        for (Section section : new Section[]{Section.REGION, Section.DOWNLOADS,
+        for (Section section : new Section[]{Section.REGION, Section.RECOMMENDATIONS, Section.DOWNLOADS,
                 Section.FEED_FILTER, Section.BEHAVIOR, Section.PLAYBACK, Section.DIAGNOSTICS}) {
             if (section.isAvailable()) addMenu(screen, section);
         }

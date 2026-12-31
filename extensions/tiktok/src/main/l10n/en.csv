@@ -490,6 +490,7 @@ Couldn't undo the last change. Try again.,Couldn't undo the last change. Try aga
 Couldn't verify the APK signature. Download the update again.,Couldn't verify the APK signature. Download the update again.
 Couldn't write the caption on this video. Saving it without.,Couldn't write the caption on this video. Saving it without.
 Count a video as seen after,Count a video as seen after
+Countries and languages,Countries and languages
 Country and network preferences,Country and network preferences
 Country code,Country code
 Country filters,Country filters
@@ -585,6 +586,7 @@ Enter a valid two-letter country code,Enter a valid two-letter country code
 "Enter a whole number, or one like 20K, 1.5M or 2B","Enter a whole number, or one like 20K, 1.5M or 2B"
 Enter a whole number.,Enter a whole number.
 "Enter an hour, like 6 or 06:00.","Enter an hour, like 6 or 06:00."
+"Enter at least one hashtag, separated by commas or spaces.","Enter at least one hashtag, separated by commas or spaces."
 Enter true or false.,Enter true or false.
 Enter up to %1$d comma-separated speeds from %2$s to %3$s,Enter up to %1$d comma-separated speeds from %2$s to %3$s
 Enter who to message below to start.,Enter who to message below to start.
@@ -650,6 +652,7 @@ Follows you,Follows you
 Fonts,Fonts
 "For OLED screens. After 5 seconds without a touch, the buttons, caption and tabs over the video dim to a quarter, and your next touch brings them back. Shift also moves everything on the feed a few pixels every 2 minutes.","For OLED screens. After 5 seconds without a touch, the buttons, caption and tabs over the video dim to a quarter, and your next touch brings them back. Shift also moves everything on the feed a few pixels every 2 minutes."
 For You,For You
+For You feed region and preferred hashtags,For You feed region and preferred hashtags
 "For You, Following and the other feed tabs stay behind a calm panel and won't swipe. Messages, profiles and search work as usual, a link to one video still opens that video, and the app opens on Inbox instead of the feed.","For You, Following and the other feed tabs stay behind a calm panel and won't swipe. Messages, profiles and search work as usual, a link to one video still opens that video, and the app opens on Inbox instead of the feed."
 "For accounts TikTok took translation away from. Brings back See translation under video descriptions and in captions, and the translation rows on the Language page in Settings and privacy. Restart TikTok to see it on videos.","For accounts TikTok took translation away from. Brings back See translation under video descriptions and in captions, and the translation rows on the Language page in Settings and privacy. Restart TikTok to see it on videos."
 For accounts TikTok took translation away from. Brings back See translation under video descriptions and in captions. Restart TikTok to see the change.,For accounts TikTok took translation away from. Brings back See translation under video descriptions and in captions. Restart TikTok to see the change.
@@ -700,6 +703,7 @@ Got it,Got it
 HTTP,HTTP
 Hand-off,Hand-off
 Handle or id,Handle or id
+"Hashtags separated by commas or spaces, e.g. #cars, #edits, #music.","Hashtags separated by commas or spaces, e.g. #cars, #edits, #music."
 Hidden %1$s on this phone,Hidden %1$s on this phone
 Hidden LIVE categories,Hidden LIVE categories
 Hidden commenters,Hidden commenters
@@ -960,6 +964,7 @@ Keep offline videos until you delete them,Keep offline videos until you delete t
 Keep photos as TikTok sent them,Keep photos as TikTok sent them
 Keep playing in the background,Keep playing in the background
 "Keep playing in the background is on in Hushfeed's Playback settings, so TikTok gets 2 for this key and an override here has no effect until that switch is off.","Keep playing in the background is on in Hushfeed's Playback settings, so TikTok gets 2 for this key and an override here has no effect until that switch is off."
+Keep recommendations on real SIM,Keep recommendations on real SIM
 Keep the Favorites tab,Keep the Favorites tab
 Keep the For You feed on your real SIM,Keep the For You feed on your real SIM
 Keep the LIVE quality after TikTok restarts,Keep the LIVE quality after TikTok restarts
@@ -975,7 +980,9 @@ Keep this structured value to %1$s KB or less.,Keep this structured value to %1$
 Keep videos out of Watch history,Keep videos out of Watch history
 Keep watching in a small window,Keep watching in a small window
 "Keep what you search for out of the search history TikTok saves on this phone. Searches already there stay until you delete them, and TikTok's servers may still keep their own record.","Keep what you search for out of the search history TikTok saves on this phone. Searches already there stay until you delete them, and TikTok's servers may still keep their own record."
+"Keeps For You requests on your real SIM, locale and time zone so region spoofing does not distort recommendations.","Keeps For You requests on your real SIM, locale and time zone so region spoofing does not distort recommendations."
 "Keeps logging until you turn it off, even after a restart. TikTok can feel slower while it's on.","Keeps logging until you turn it off, even after a restart. TikTok can feel slower while it's on."
+Keeps videos with your chosen hashtags as the majority of each For You batch. TikTok chooses recommendations server-side; batches with no matches stay untouched.,Keeps videos with your chosen hashtags as the majority of each For You batch. TikTok chooses recommendations server-side; batches with no matches stay untouched.
 "Kept to %1$s, the nearest value this row allows","Kept to %1$s, the nearest value this row allows"
 Kinds of post,Kinds of post
 LIVE,LIVE
@@ -1336,6 +1343,8 @@ Post dates in the feed,Post dates in the feed
 Post every video as if you'd turned on TikTok's own HD upload on the post page. A clip TikTok doesn't count as high quality posts as before.,Post every video as if you'd turned on TikTok's own HD upload on the post page. A clip TikTok doesn't count as high quality posts as before.
 Posting,Posting
 Prefer H.264 video,Prefer H.264 video
+Preferred hashtags,Preferred hashtags
+Preferred hashtags share,Preferred hashtags share
 Preset,Preset
 Preset applied. Restart TikTok to use it.,Preset applied. Restart TikTok to use it.
 Preset saved. Turn on overrides in the Lab to use it.,Preset saved. Turn on overrides in the Lab to use it.
@@ -1350,6 +1359,7 @@ Preview a translation of your draft before sending it.,Preview a translation of 
 Preview shortened. Save report keeps the full report.,Preview shortened. Save report keeps the full report.
 Preview translation,Preview translation
 Preview with a made-up post:,Preview with a made-up post:
+Prioritize preferred hashtags,Prioritize preferred hashtags
 Privacy,Privacy
 Privacy and app,Privacy and app
 Private account,Private account
@@ -1400,6 +1410,7 @@ Reading the seen-history file,Reading the seen-history file
 Reading watch history,Reading watch history
 Received message translation,Received message translation
 Recent searches,Recent searches
+Recommendations,Recommendations
 Record,Record
 Record LIVEs you watch,Record LIVEs you watch
 Record a screen's layout,Record a screen's layout
@@ -1864,6 +1875,7 @@ Tap to start the feed,Tap to start the feed
 "Tap to start, then scroll until the feed problem shows up and come back here to save it. The file has no captions or names, and videos and creators appear only as short codes. Read it before you share it.","Tap to start, then scroll until the feed problem shows up and come back here to save it. The file has no captions or names, and videos and creators appear only as short codes. Read it before you share it."
 "Tap, then go to the screen with what you want hidden. After %1$d seconds Hushfeed records how that screen is built, without any of its text, for the diagnostic report.","Tap, then go to the screen with what you want hidden. After %1$d seconds Hushfeed records how that screen is built, without any of its text, for the diagnostic report."
 Tapping more under a video opens its comments with the whole caption at the top instead of spreading the caption over the video. A tap on the caption itself does the same. Photo posts keep TikTok's own page for this.,Tapping more under a video opens its comments with the whole caption at the top instead of spreading the caption over the video. A tap on the caption itself does the same. Photo posts keep TikTok's own page for this.
+Target share of matching videos in each For You batch (50–100%). Default is 85%.,Target share of matching videos in each For You batch (50–100%). Default is 85%.
 Technical details,Technical details
 "Technical details, %1$s","Technical details, %1$s"
 Text sticker words,Text sticker words

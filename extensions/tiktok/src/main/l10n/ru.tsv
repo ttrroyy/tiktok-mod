@@ -2516,3 +2516,15 @@ Also save the video's audio as a separate file.	Сохраняет звук ви
 Save each photo at its original resolution.	Сохраняет фотографии в исходном разрешении.
 Hold a profile picture to save it in the photo folder.	Удерживай фото профиля, чтобы сохранить его в папку фотографий.
 Add a download button to a story's Share menu.	Добавляет кнопку скачивания в меню «Поделиться» у истории.
+Recommendations	Рекомендации
+For You feed region and preferred hashtags	Регион рекомендаций и любимые хештеги
+Keep recommendations on real SIM	Рекомендации на реальном регионе
+Keeps For You requests on your real SIM, locale and time zone so region spoofing does not distort recommendations.	Запросы ленты рекомендаций идут с реальными данными SIM, локалью и часовым поясом, чтобы спуф региона не ломал реки.
+Preferred hashtags	Любимые хештеги
+Prioritize preferred hashtags	Приоритет выбранных хештегов
+Keeps videos with your chosen hashtags as the majority of each For You batch. TikTok chooses recommendations server-side; batches with no matches stay untouched.	Оставляет ролики с выбранными хештегами основной массой в каждой пачке рекомендаций. TikTok подбирает реки на сервере; пачки без совпадений не очищаются.
+Hashtags separated by commas or spaces, e.g. #cars, #edits, #music.	Хештеги через запятую или пробел, например: #cars, #edits, #эдиты.
+Preferred hashtags share	Доля выбранных хештегов
+Target share of matching videos in each For You batch (50–100%). Default is 85%.	Целевая доля подходящих роликов в каждой пачке рекомендаций (50–100%). По умолчанию 85%.
+Enter at least one hashtag, separated by commas or spaces.	Укажи хотя бы один хештег через запятую или пробел.
+Countries and languages	Страны и языки

@@ -1,0 +1,217 @@
+name: Build mod artifact
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "Direct HTTPS URL to the base TikTok APK (overrides TIKTOK_APK_URL)"
+        required: false
+        type: string
+      accent_color:
+        description: "Accent color hex (e.g. #FFFFFF for white)"
+        required: false
+        default: "#FFFFFF"
+        type: string
+      icon_style:
+        description: "Launcher icon style"
+        required: false
+        default: "white-on-black"
+        type: choice
+        options:
+          - white-on-black
+          - black-on-white
+          - black
+          - tiktok
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  MORPHE_CLI_TAG: v2.9.0
+  MORPHE_CLI_JAR: morphe-desktop-2.9.0-all.jar
+  GRADLE_OPTS: -Dorg.gradle.daemon=false -Dkotlin.daemon.jvm.options=-Xmx1536m
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: |
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run extension unit tests
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew :extensions:tiktok:testDebugUnitTest --no-daemon
+
+      - name: Build patch bundle
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ./gradlew :patches:generatePatchesList :patches:buildAndroid --no-daemon
+          ls -la patches/build/release/
+
+      - name: Upload patch bundle and test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiktok-mod-bundle
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            patches/build/release/patches-*.mpp
+            extensions/tiktok/build/test-results/testDebugUnitTest/*.xml
+            patches-list.json
+
+      - name: Check base APK input
+        id: apk_source
+        env:
+          INPUT_APK_URL: ${{ github.event.inputs.apk_url }}
+          VAR_APK_URL: ${{ vars.TIKTOK_APK_URL }}
+          SECRET_APK_URL: ${{ secrets.TIKTOK_APK_URL }}
+        run: |
+          URL="${INPUT_APK_URL:-${SECRET_APK_URL:-$VAR_APK_URL}}"
+          if [ -n "$URL" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "url_source=$([ -n "$INPUT_APK_URL" ] && echo input || ([ -n "$SECRET_APK_URL" ] && echo secret || echo variable))" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No base TikTok APK URL configured (input apk_url or secret/variable TIKTOK_APK_URL). Uploaded the .mpp patch bundle and test reports."
+          fi
+
+      - name: Download Morphe CLI and base TikTok APK
+        if: steps.apk_source.outputs.available == 'true'
+        env:
+          INPUT_APK_URL: ${{ github.event.inputs.apk_url }}
+          VAR_APK_URL: ${{ vars.TIKTOK_APK_URL }}
+          SECRET_APK_URL: ${{ secrets.TIKTOK_APK_URL }}
+        run: |
+          mkdir -p work
+          curl -fSL "https://github.com/MorpheApp/morphe-cli/releases/download/${MORPHE_CLI_TAG}/${MORPHE_CLI_JAR}" -o "work/${MORPHE_CLI_JAR}"
+          URL="${INPUT_APK_URL:-${SECRET_APK_URL:-$VAR_APK_URL}}"
+          curl -fSL "$URL" -o work/tiktok-base.apk
+          ls -lh work/
+
+      - name: Patch APK using release-profile.json
+        if: steps.apk_source.outputs.available == 'true'
+        env:
+          ACCENT_COLOR: ${{ github.event.inputs.accent_color || '#FFFFFF' }}
+          ICON_STYLE: ${{ github.event.inputs.icon_style || 'white-on-black' }}
+        run: |
+          BUNDLE=$(ls patches/build/release/patches-*.mpp | head -n 1)
+          python3 - "$BUNDLE" "$ACCENT_COLOR" "$ICON_STYLE" <<'PY'
+          import json, sys
+          bundle, accent, icon_style = sys.argv[1], sys.argv[2].strip(), sys.argv[3].strip()
+          profile = json.load(open("release-profile.json", encoding="utf-8"))
+          args = [
+              "patch", "--exclusive", "--unsigned",
+              "-p", bundle,
+              "-o", "work/unsigned.apk",
+              "-t", "work/tmp",
+              "-r", "work/result.json",
+          ]
+          for name in profile["patches"]:
+              args += ["-e", name]
+              if name == "Accent color" and accent and accent.upper() != "#FE2C55":
+                  args += ["-O", f"accentColor={accent}"]
+              elif name == "Custom launcher icon" and icon_style and icon_style != "tiktok":
+                  args += ["-O", f"iconStyle={icon_style}"]
+          args.append("work/tiktok-base.apk")
+          with open("work/morphe.args", "w", encoding="utf-8") as f:
+              for a in args:
+                  escaped = a.replace("\\", "\\\\").replace('"', '\\"')
+                  f.write(f'"{escaped}"\n')
+          print(f"Prepared {len(profile['patches'])} patches (accent={accent}, icon={icon_style})")
+          PY
+          java -Xmx6g -jar "work/${MORPHE_CLI_JAR}" @work/morphe.args
+          rm -rf work/tmp
+          python3 - <<'PY'
+          import json
+          report = json.load(open("work/result.json", encoding="utf-8"))
+          applied = report.get("appliedPatches", [])
+          failed = report.get("failedPatches", [])
+          print(f"Target: {report.get('packageName')} {report.get('packageVersion')}")
+          print(f"Applied: {len(applied)}, Failed: {len(failed)}")
+          if failed:
+              print("Failed patches:", json.dumps(failed, ensure_ascii=False, indent=2))
+              raise SystemExit(1)
+          PY
+
+      - name: Sign APK artifact
+        if: steps.apk_source.outputs.available == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASS }}
+        run: |
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          ZIPALIGN="$ANDROID_HOME/build-tools/35.0.0/zipalign"
+          "$ZIPALIGN" -f -p 4 work/unsigned.apk work/aligned.apk
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > work/release.keystore
+            KS_PASS="$KEYSTORE_PASS"
+            K_ALIAS="$KEY_ALIAS"
+            K_PASS="${KEY_PASS:-$KEYSTORE_PASS}"
+            KS_FILE="work/release.keystore"
+          else
+            echo "::warning::Signing secrets not set; using an ephemeral test keystore."
+            KS_FILE="work/debug.p12"
+            KS_PASS="android"
+            K_ALIAS="tiktokmod"
+            K_PASS="android"
+            keytool -genkeypair -v -keystore "$KS_FILE" -storetype PKCS12 \
+              -storepass "$KS_PASS" -alias "$K_ALIAS" -keypass "$K_PASS" \
+              -keyalg RSA -keysize 2048 -validity 3650 \
+              -dname "CN=tiktok-mod, OU=CI, O=ttrroyy, C=US"
+          fi
+          export KS_PASS K_PASS
+          TARGET_VER=$(python3 -c 'import json; r=json.load(open("work/result.json")); print(r.get("packageVersion","unknown"))')
+          OUT_APK="work/tiktok-mod-${TARGET_VER}.apk"
+          "$APKSIGNER" sign \
+            --ks "$KS_FILE" \
+            --ks-key-alias "$K_ALIAS" \
+            --ks-pass "env:KS_PASS" \
+            --key-pass "env:K_PASS" \
+            --out "$OUT_APK" \
+            work/aligned.apk
+          "$APKSIGNER" verify --print-certs "$OUT_APK"
+          (cd work && sha256sum "$(basename "$OUT_APK")" > SHA256SUMS.txt)
+          echo "out_apk=$OUT_APK" >> "$GITHUB_OUTPUT"
+          rm -f work/release.keystore work/debug.p12 work/unsigned.apk work/aligned.apk
+
+      - name: Upload signed APK artifact
+        if: steps.apk_source.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiktok-mod-apk
+          retention-days: 14
+          path: |
+            work/tiktok-mod-*.apk
+            work/SHA256SUMS.txt
+            work/result.json

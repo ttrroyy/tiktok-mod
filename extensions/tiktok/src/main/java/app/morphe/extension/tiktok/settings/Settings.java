@@ -1306,7 +1306,15 @@ public class Settings extends BaseSettings {
     public static final StringSetting SIMSPOOF_OP_NAME = new StringSetting("simspoof_op_name", "T-Mobile");
     // Read by the region patch's request hooks as each For You request is built, so no restart.
     public static final BooleanSetting SIM_SPOOF_FEED_REAL =
-            new BooleanSetting("simspoof_feed_real", FALSE, false, Setting.parent(SIM_SPOOF));
+            new BooleanSetting("simspoof_feed_real", TRUE, false, Setting.parent(SIM_SPOOF));
+    // Client-side preferred hashtags for For You recommendations (keeps chosen tags at roughly 80-90%).
+    public static final BooleanSetting PREFERRED_HASHTAGS_ENABLED =
+            new BooleanSetting("preferred_hashtags_enabled", FALSE, false);
+    public static final StringSetting PREFERRED_HASHTAGS =
+            new StringSetting("preferred_hashtags", "", false, Setting.parent(PREFERRED_HASHTAGS_ENABLED));
+    public static final IntegerSetting PREFERRED_HASHTAGS_SHARE =
+            new IntegerSetting("preferred_hashtags_share", 85, false,
+                    Setting.parent(PREFERRED_HASHTAGS_ENABLED)).withRange(50, 100);
     // Network proxy. Off by default, and every value is read once as TikTok starts, before its
     // network stack is built, so each one takes a restart. The user name and password stay out
     // of backups: a backup file is easy to pass around.
@@ -1372,16 +1380,22 @@ public class Settings extends BaseSettings {
     }
 
     public static void upgradeModDefaults() {
-        if (Settings.MOD_MENU_REVISION.savedValue() >= 4) return;
+        if (Settings.MOD_MENU_REVISION.savedValue() >= 5) return;
+        Settings.SIM_SPOOF_FEED_REAL.save(true);
+        Settings.FORCE_SIM_REGION.save(false);
+        if (Settings.MOD_MENU_REVISION.savedValue() >= 4) {
+            Settings.MOD_MENU_REVISION.save(5);
+            return;
+        }
         Settings.UNCAP_REFRESH_RATE.save(true);
         if (Settings.MOD_MENU_REVISION.savedValue() >= 3) {
-            Settings.MOD_MENU_REVISION.save(4);
+            Settings.MOD_MENU_REVISION.save(5);
             return;
         }
         Settings.DOWNLOAD_PROGRESS.save(false);
         Settings.DOWNLOAD_VIDEO_QUALITY.save("auto");
         if (Settings.MOD_MENU_REVISION.savedValue() >= 2) {
-            Settings.MOD_MENU_REVISION.save(4);
+            Settings.MOD_MENU_REVISION.save(5);
             return;
         }
         if (app.morphe.extension.shared.settings.BaseSettings.PAUSED.savedValue()) {
@@ -1392,7 +1406,7 @@ public class Settings extends BaseSettings {
         Settings.REGION_SPOOF.save(true);
         Settings.REGION_REQUEST_SPOOF.save(true);
         Settings.REGION_STORE_SPOOF.save(false);
-        Settings.SIM_SPOOF_FEED_REAL.save(false);
+        Settings.SIM_SPOOF_FEED_REAL.save(true);
         Settings.SEE_THROUGH_BOTTOM_BAR.save(false);
         Settings.FLOATING_BOTTOM_BAR.save(false);
         Settings.LIQUID_GLASS_BOTTOM_BAR.save(false);
@@ -1401,7 +1415,7 @@ public class Settings extends BaseSettings {
         Settings.SEE_THROUGH_STATUS_BAR.save(false);
         Settings.SWIPE_LEVELS.save(false);
         Settings.FADE_CONTROLS_OPACITY.save(100);
-        Settings.MOD_MENU_REVISION.save(4);
+        Settings.MOD_MENU_REVISION.save(5);
     }
 
     /** A Normal-weight captions switch left on becomes Caption boldness's Normal, once. */

@@ -30,12 +30,16 @@ public final class SingleShareSheet {
         Opening opening = openings.get(activity);
         if (opening != null) {
             Object sheet = opening.sheet.get();
-            boolean dismissed = sheet != null && Boolean.TRUE.equals(Reflect.readField(sheet, "mDismissed"));
-            if (!dismissed) {
-                Object dialog = Reflect.invoke(sheet, "getDialog");
-                if (dialog instanceof Dialog && ((Dialog) dialog).isShowing()) return false;
-                if (Boolean.TRUE.equals(Reflect.invoke(sheet, "isAdded"))) return false;
-                if (SystemClock.uptimeMillis() - opening.at < PENDING_MS) return false;
+            if (sheet != null) {
+                boolean dismissed = Boolean.TRUE.equals(Reflect.readField(sheet, "mDismissed"));
+                if (!dismissed) {
+                    Object dialog = Reflect.invoke(sheet, "getDialog");
+                    if (dialog instanceof Dialog && ((Dialog) dialog).isShowing()) return false;
+                    if (Boolean.TRUE.equals(Reflect.invoke(sheet, "isAdded"))) return false;
+                    if (SystemClock.uptimeMillis() - opening.at < PENDING_MS) return false;
+                }
+            } else if (SystemClock.uptimeMillis() - opening.at < PENDING_MS) {
+                return false;
             }
         }
         openings.put(activity, new Opening(null));
@@ -51,6 +55,7 @@ public final class SingleShareSheet {
 
     /** Also accounts for a sheet restored by Android after Activity recreation. */
     public static void started(Object sheet) {
+        if (sheet == null) return;
         // shortcut: TikTok 47.5.3's sheet content field; verify again when changing the base APK.
         Object content = Reflect.readField(sheet, "LLJLLIL");
         if (content == null || !"com.ss.android.ugc.aweme.share.core.ui.SkeletonSharePanelFragment"

@@ -69,7 +69,9 @@ public class ModSettingsLayoutTest {
         Settings.DOWNLOAD_VIDEO_QUALITY.save("1080p");
         Settings.upgradeModDefaults();
         assertTrue(Settings.UNCAP_REFRESH_RATE.savedValue());
-        assertEquals(4, (int) Settings.MOD_MENU_REVISION.savedValue());
+        assertTrue(Settings.SIM_SPOOF_FEED_REAL.savedValue());
+        assertFalse(Settings.FORCE_SIM_REGION.savedValue());
+        assertEquals(5, (int) Settings.MOD_MENU_REVISION.savedValue());
         assertFalse(Settings.SIM_SPOOF.savedValue());
         assertTrue(Settings.DOWNLOAD_PROGRESS.savedValue());
         assertEquals("1080p", Settings.DOWNLOAD_VIDEO_QUALITY.savedValue());
@@ -79,7 +81,7 @@ public class ModSettingsLayoutTest {
     }
 
     @Test public void onlyTheCuratedPagesRemainAndRegionHasThreeControls() throws Exception {
-        render("HOME", "REGION", "DOWNLOADS", "FEED_FILTER", "BEHAVIOR", "PLAYBACK", "DIAGNOSTICS");
+        render("HOME", "REGION", "RECOMMENDATIONS", "DOWNLOADS", "FEED_FILTER", "BEHAVIOR", "PLAYBACK", "DIAGNOSTICS");
     }
     @Test @Config(fontScale = 2.0f)
     public void largeTextKeepsNavigationAndCoreControls() throws Exception { render("HOME", "REGION"); }
@@ -105,14 +107,14 @@ public class ModSettingsLayoutTest {
                     if (!(row instanceof LicensesPreference)) assertFalse(String.valueOf(row.getSummary()).contains("Hushfeed"));
                 }
                 if (page.equals("HOME")) {
-                    assertEquals(Arrays.asList("section_region", "section_downloads", "section_feed_filter", "section_behavior",
+                    assertEquals(Arrays.asList("section_region", "section_recommendations", "section_downloads", "section_feed_filter", "section_behavior",
                             "section_playback", "section_diagnostics", "action_mod_updates"), nonNull(keys));
                     assertNull(screen.findPreference("action_search_settings"));
                     assertNull(screen.findPreference("action_support_hushfeed"));
                     assertNull(screen.findPreference(SettingsStatusPreference.KEY));
                 }
                 if (page.equals("REGION")) {
-                    assertEquals(Arrays.asList(Settings.SIM_SPOOF.key, "mod_sim_country", Settings.FORCE_SIM_REGION.key,
+                    assertEquals(Arrays.asList(Settings.SIM_SPOOF.key, "mod_sim_country",
                             Settings.MOD_REGION_ADVANCED.key), nonNull(keys));
                     assertTrue(Settings.SIM_SPOOF.savedValue());
                     Preference advanced = screen.findPreference(Settings.MOD_REGION_ADVANCED.key);
@@ -127,6 +129,13 @@ public class ModSettingsLayoutTest {
                     ((android.preference.SwitchPreference) advanced).setChecked(false);
                     Shadows.shadowOf(Looper.getMainLooper()).idle();
                     assertNull(screen.findPreference(Settings.SIMSPOOF_MCCMNC.key));
+                }
+                if (page.equals("RECOMMENDATIONS")) {
+                    assertNotNull(screen.findPreference(Settings.SIM_SPOOF_FEED_REAL.key));
+                    assertNotNull(screen.findPreference(Settings.FORCE_SIM_REGION.key));
+                    assertNotNull(screen.findPreference(Settings.PREFERRED_HASHTAGS_ENABLED.key));
+                    assertNotNull(screen.findPreference(Settings.PREFERRED_HASHTAGS.key));
+                    assertNotNull(screen.findPreference(Settings.PREFERRED_HASHTAGS_SHARE.key));
                 }
                 if (page.equals("DOWNLOADS")) {
                     assertNull(screen.findPreference(Settings.DOWNLOAD_PROGRESS.key));

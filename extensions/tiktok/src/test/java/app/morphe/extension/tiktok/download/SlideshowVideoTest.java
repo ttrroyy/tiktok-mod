@@ -134,6 +134,15 @@ public class SlideshowVideoTest {
         assertEquals(1_000_000_000L, SlideshowVideo.presentationTimeNs(15, 15));
         assertEquals(12_000_000L, SlideshowVideo.durationUs(4, 3));
         assertEquals(350_000_000L, SlideshowVideo.durationUs(35, 10));
+        assertEquals(45_000_000L, SlideshowVideo.videoDurationUs(1, 3, 45_000_000L));
+        assertEquals(60_000_000L, SlideshowVideo.videoDurationUs(3, 3, 60_000_000L));
+        assertEquals(60_000_000L, SlideshowVideo.videoDurationUs(20, 3, 15_000_000L));
+        assertEquals(3_000_000L, SlideshowVideo.videoDurationUs(1, 3, -5_000L));
+        assertEquals(SlideshowVideo.MAX_AUDIO_DURATION_US,
+                SlideshowVideo.videoDurationUs(1, 3, SlideshowVideo.MAX_AUDIO_DURATION_US + 10_000_000L));
+        assertArrayEquals(new int[]{1350}, SlideshowVideo.framesForPhotos(1, 90, 45_000_000L));
+        assertArrayEquals(new int[]{451, 450, 450}, SlideshowVideo.framesForPhotos(3, 90, 45_033_333L));
+        assertArrayEquals(new int[]{90, 90}, SlideshowVideo.framesForPhotos(2, 90, 1_000_000L));
         assertEquals(529_200L, SlideshowVideo.trimFrames(12_000_000L, 44_100));
 
         assertEquals("The cut is the limit", 400, SlideshowVideo.pcmBytes(4096, 8192, 100, 4));
