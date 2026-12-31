@@ -119,6 +119,11 @@ public final class StoryShareSave {
         return true;
     }
 
+    /** Parameter-order adapter for TikTok 48.4.2+ where click takes (BaseSharePackage, Context). */
+    public static boolean clickSwapped(Object action, Object sharePackage, Context context) {
+        return click(action, context);
+    }
+
     /** The story an action built here was built for, or null. */
     static Object storyOf(Object action) {
         if (action == null) return null;

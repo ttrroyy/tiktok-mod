@@ -95,8 +95,9 @@ internal fun Method.isEnableCheck(): Boolean =
  * the tap to the panel's shared click helper, and neither casts.
  */
 internal fun ClassDef.saveClicks(): List<Method> = methods.filter { method ->
+    val params = method.parameterTypes.map(CharSequence::toString)
     !AccessFlags.STATIC.isSet(method.accessFlags) && method.returnType == "V" &&
-        method.parameterTypes.map(CharSequence::toString) == listOf(SAVE_CONTEXT, SAVE_BASE_PACKAGE) &&
+        (params == listOf(SAVE_CONTEXT, SAVE_BASE_PACKAGE) || params == listOf(SAVE_BASE_PACKAGE, SAVE_CONTEXT)) &&
         method.implementation?.instructions?.any { instruction ->
             instruction.opcode == Opcode.CHECK_CAST &&
                 ((instruction as ReferenceInstruction).reference as? TypeReference)?.type == SAVE_SHARE_PACKAGE
@@ -223,13 +224,20 @@ internal fun MutableMethod.answerStorySaveEnable() {
 
 /** A tap on an action StoryShareSave built saves its story, and TikTok's download never starts. */
 internal fun MutableMethod.takeStorySaveClick() {
+    val params = parameterTypes.map(CharSequence::toString)
+    val swapped = params == listOf(SAVE_BASE_PACKAGE, SAVE_CONTEXT)
     check(
         !AccessFlags.STATIC.isSet(accessFlags) && returnType == "V" &&
-            parameterTypes.map(CharSequence::toString) == listOf(SAVE_CONTEXT, SAVE_BASE_PACKAGE),
+            (params == listOf(SAVE_CONTEXT, SAVE_BASE_PACKAGE) || swapped),
     ) { "$SHARE_SAVE: $definingClass->$name is not the save action's click" }
+    val invoke = if (swapped) {
+        "invoke-static/range { p0 .. p2 }, $STORY_SHARE_SAVE->clickSwapped(Ljava/lang/Object;Ljava/lang/Object;$SAVE_CONTEXT)Z"
+    } else {
+        "invoke-static/range { p0 .. p1 }, $STORY_SHARE_SAVE->click(Ljava/lang/Object;$SAVE_CONTEXT)Z"
+    }
     guardAtEntry(
         SHARE_SAVE,
-        "invoke-static/range { p0 .. p1 }, $STORY_SHARE_SAVE->click(Ljava/lang/Object;$SAVE_CONTEXT)Z",
+        invoke,
         "return-void",
     )
 }

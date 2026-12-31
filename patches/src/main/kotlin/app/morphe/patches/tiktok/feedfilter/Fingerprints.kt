@@ -320,7 +320,7 @@ internal object ColdStartOfflineCacheFingerprint : Fingerprint(
     returnType = "Z",
     parameters = emptyList(),
     strings = listOf("processOfflineVideoHitCache error"),
-    custom = { method, _ -> method.countColdStartFeedItemListStores() in 1..4 },
+    custom = { method, _ -> method.countColdStartFeedItemListStores() in 1..6 },
 )
 
 /** Names TikTok's cache-result data class without depending on its R8 descriptor. */

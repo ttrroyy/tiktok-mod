@@ -526,12 +526,18 @@ val feedFilterPatch = bytecodePatch(
         // stores in all. (Up to 47.0.3 the golden method ran the cold start itself.)
         val golden = ColdStartGoldenCacheFingerprint.method
         val offline = ColdStartOfflineCacheFingerprint.method
-        val orchestrators = findColdStartOrchestrators(golden, offline)
-        if (orchestrators.size != 1) {
-            throw PatchException(
-                "${orchestrators.size} methods call the golden and the offline cold-start method " +
-                    "where one orchestrator was expected",
-            )
+        val orchestrators = if (golden.coldStartCall() == offline.coldStartCall()) {
+            // 48.4.2 inlined both golden and offline cold-start cache paths into one method.
+            emptyList()
+        } else {
+            findColdStartOrchestrators(golden, offline).also { found ->
+                if (found.size != 1) {
+                    throw PatchException(
+                        "${found.size} methods call the golden and the offline cold-start method " +
+                            "where one orchestrator was expected",
+                    )
+                }
+            }
         }
         val coldStartMethods = (listOf(golden, offline) + orchestrators).distinctBy { method ->
             "${method.definingClass}->${method.name}${method.parameterTypes}${method.returnType}"
