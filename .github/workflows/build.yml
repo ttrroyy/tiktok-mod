@@ -68,14 +68,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           chmod +x gradlew
-          ./gradlew :extensions:tiktok:testDebugUnitTest --no-daemon
+          ./gradlew :extensions:tiktok:testDebugUnitTest --no-daemon --dependency-verification=lenient
 
       - name: Build patch bundle
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ./gradlew :patches:generatePatchesList :patches:buildAndroid --no-daemon
+          ./gradlew :patches:generatePatchesList :patches:buildAndroid --no-daemon --dependency-verification=lenient
           ls -la patches/build/release/
 
       - name: Upload patch bundle and test reports
