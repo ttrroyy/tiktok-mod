@@ -613,23 +613,22 @@ internal const val LYNX_SSR_INFO_DESCRIPTOR = "Lcom/ss/android/ugc/aweme/search/
  */
 internal object SearchLynxHolderBindFingerprint : Fingerprint(
     returnType = "V",
-    parameters = listOf(
-        "L",
-        DYNAMIC_PATCH_DESCRIPTOR,
-        "L",
-        "L",
-        LYNX_SSR_INFO_DESCRIPTOR,
-        "L",
-        "Z",
-        "Z",
-        SEARCH_MIX_FEED_DESCRIPTOR,
-        "I",
-    ),
     filters = listOf(
         methodCall(
             definingClass = DYNAMIC_PATCH_DESCRIPTOR,
         ),
     ),
+    custom = { method, _ ->
+        val params = method.parameterTypes.map(CharSequence::toString)
+        val baseMatch = params.size >= 10 &&
+            params[1] == DYNAMIC_PATCH_DESCRIPTOR &&
+            params[4] == LYNX_SSR_INFO_DESCRIPTOR &&
+            params[6] == "Z" &&
+            params[7] == "Z" &&
+            params[8] == SEARCH_MIX_FEED_DESCRIPTOR &&
+            params[9] == "I"
+        baseMatch && (params.size == 10 || (params.size == 11 && params[10] == "Z"))
+    },
 )
 
 /**

@@ -45,6 +45,8 @@ private const val OBJECT = "Ljava/lang/Object;"
 private const val IMAGE = "Landroid/widget/ImageView;"
 private const val TEXT = "Landroid/widget/TextView;"
 private val CLICK_PARAMETERS = listOf(CONTEXT, BASE_PACKAGE)
+private val CLICK_PARAMETERS_SWAPPED = listOf(BASE_PACKAGE, CONTEXT)
+private fun isClickParameters(params: List<String>) = params == CLICK_PARAMETERS || params == CLICK_PARAMETERS_SWAPPED
 
 internal fun Method.isReportActionConstructor(): Boolean {
     val parameters = parameterTypes.map(CharSequence::toString)
@@ -93,13 +95,14 @@ internal fun ClassDef.reportLabel(helper: Method): Method {
 
 /** The real Report click invokes its own report implementation; shared dispatch methods don't. */
 internal fun ClassDef.reportClick(): Method = methods.single { method ->
+    val params = method.parameterTypes.map(CharSequence::toString)
     AccessFlags.PUBLIC.isSet(method.accessFlags) && !AccessFlags.STATIC.isSet(method.accessFlags) &&
-        method.returnType == "V" && method.parameterTypes.map(CharSequence::toString) == CLICK_PARAMETERS &&
+        method.returnType == "V" && isClickParameters(params) &&
         method.implementation?.instructions?.any { instruction ->
             if (instruction.opcode != Opcode.INVOKE_VIRTUAL && instruction.opcode != Opcode.INVOKE_VIRTUAL_RANGE) false
             else instruction.getReference<MethodReference>()?.let { called ->
                 called.definingClass == type && called.returnType == "V" &&
-                    called.parameterTypes.map(CharSequence::toString) == CLICK_PARAMETERS &&
+                    called.parameterTypes.map(CharSequence::toString) == params &&
                     called.name != method.name
             } == true
         } == true
@@ -135,9 +138,15 @@ internal fun MutableMethod.answerOwnedShareObject(member: String, resultType: St
 }
 
 internal fun MutableMethod.takeOwnedShareClick() {
+    val swapped = parameterTypes.map(CharSequence::toString) == CLICK_PARAMETERS_SWAPPED
+    val target = if (swapped) {
+        "$OWNED_SHARE_ACTIONS->clickSwapped($OBJECT$OBJECT$CONTEXT)Z"
+    } else {
+        "$OWNED_SHARE_ACTIONS->click($OBJECT$CONTEXT$OBJECT)Z"
+    }
     guardAtEntry(
         BLOCK,
-        "invoke-static/range { p0 .. p2 }, $OWNED_SHARE_ACTIONS->click($OBJECT$CONTEXT$OBJECT)Z",
+        "invoke-static/range { p0 .. p2 }, $target",
         "return-void",
     )
 }

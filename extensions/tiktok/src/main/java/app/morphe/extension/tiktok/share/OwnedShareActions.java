@@ -40,6 +40,11 @@ public final class OwnedShareActions {
                 || ShareLiveQuality.click(action, context, sharePackage);
     }
 
+    /** Parameter-order adapter for TikTok 48.4.2+ where click takes (BaseSharePackage, Context). */
+    public static boolean clickSwapped(Object action, Object sharePackage, Context context) {
+        return click(action, context, sharePackage);
+    }
+
     /**
      * The key a native action binder looks up in its framed-icon list, read for that test alone.
      * TikTok draws its themed circle and icon only for a key on the list and a bare drawable for
