@@ -666,7 +666,7 @@ val feedFilterPatch = bytecodePatch(
             "invoke-static {}, $TAKO_AI_FILTER_CLASS_DESCRIPTOR->shouldHideAskBar()Z",
             "return-void",
         )
-        TakoFeedTriggerRoofBindFingerprint.method.guardAtEntry(
+        TakoFeedTriggerRoofBindFingerprint.methodOrNull?.guardAtEntry(
             "Feed filter",
             "invoke-static {}, $TAKO_AI_FILTER_CLASS_DESCRIPTOR->shouldHideAskBar()Z",
             "return-void",
@@ -891,8 +891,8 @@ val feedFilterPatch = bytecodePatch(
         listOf(
             TakoRightBottomFixedEntranceBindFingerprint,
             TakoRightBottomInCellEntranceBindFingerprint,
-        ).forEach {
-            it.method.guardAtEntry(
+        ).mapNotNull { it.methodOrNull }.forEach {
+            it.guardAtEntry(
                 "Feed filter",
                 "invoke-static {}, $TAKO_AI_FILTER_CLASS_DESCRIPTOR->shouldHideRightBottomEntrance()Z",
                 "return-void",
@@ -902,7 +902,7 @@ val feedFilterPatch = bytecodePatch(
             TakoRightBottomFixedEntranceCreatedFingerprint,
             TakoRightBottomInCellEntranceCreatedFingerprint,
         ).forEachIndexed { ordinal, fingerprint ->
-            fingerprint.method.apply {
+            fingerprint.methodOrNull?.apply {
                 requireLocals("Feed filter", 1)
                 val superIndex = indexOfFirstInstructionOrThrow {
                     opcode == Opcode.INVOKE_SUPER &&
