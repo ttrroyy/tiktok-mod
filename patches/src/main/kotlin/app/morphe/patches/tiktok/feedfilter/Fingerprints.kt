@@ -947,7 +947,7 @@ internal object AiTheaterRecordEntranceFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC, AccessFlags.FINAL),
     returnType = "Z",
     parameters = listOf(SHORT_VIDEO_CONTEXT),
-    strings = listOf("enableAITheaterRecordEntrance", "add_yours", "trend_button", "anchor_combine_tts"),
+    strings = listOf("enableAITheaterRecordEntrance", "trend_button", "anchor_combine_tts"),
 )
 
 internal const val VISUAL_SEARCH_SERVICE =
