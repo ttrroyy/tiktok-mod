@@ -100,7 +100,8 @@ val accentColorPatch = resourcePatch(
             // Icons with the red drawn in, each recolored in memory first for the same reason. A picture
             // can't take a color the phone picks later, so with the wallpaper choice each one splits into
             // a white layer and a red one the phone tints.
-            decode(*iconNames.map { "res/drawable*/$it.png" }.toTypedArray())
+            val iconResources = if (iconNames.isEmpty()) emptyArray() else iconNames.map { "res/drawable*/$it.png" }.toTypedArray()
+            if (iconResources.isNotEmpty()) decode(*iconResources)
             val drawables = get("res").listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith("drawable") }
             val pictures = iconNames.map { name ->
                 name to drawables.map { it.resolve("$name.png") }.filter { it.isFile }
@@ -127,14 +128,37 @@ val accentColorPatch = resourcePatch(
             val colorFiles = if (wallpaper) wallpaperColorPaths(get("res")) else null
             val lynxFiles = wallpaperColorPaths(get("res"), LYNX_COLOR_PREFIX)
             val (lynxPlain, lynxSystem) = lynxColorEntries(wallpaper, target)
+            // On-primary text/icon tokens: when the accent is light (e.g. pure white #FFFFFF buttons
+            // and notification bubbles), invert text/icons on primary surfaces to crisp black (#000000)
+            // so labels stay readable instead of white-on-white.
+            val onPrimaryTokens = if (!wallpaper && isLightAccent(target)) {
+                ON_PRIMARY_TEXT_TOKENS[packageMetadata.versionName].orEmpty()
+            } else emptySet()
             for (file in files) {
                 document(file.relativeTo(get(".")).invariantSeparatorsPath).use {
                     recolorAccentItems(it, tokens, accentRecolor(wallpaper, target, wallpaperLiterals))
+                    if (onPrimaryTokens.isNotEmpty()) {
+                        recolorOnPrimaryItems(it, onPrimaryTokens, "#ff000000")
+                    }
                 }
             }
             for ((badge, literal) in badges) {
                 val color = accentRecolor(wallpaper, target, wallpaperLiterals)(literal) ?: continue
                 document(badge.relativeTo(get(".")).invariantSeparatorsPath).use { setBadgeFill(it, color) }
+            }
+            // When using a monochrome white/light accent, also recolor TikTok's brand-red color
+            // literals in colors.xml (including notification pills/tints like `ed` and `f1`).
+            if (!wallpaper && isLightAccent(target) && colorsFile.isFile) {
+                document(colorsFile.relativeTo(get(".")).invariantSeparatorsPath).use { xml ->
+                    val entries = xml.getElementsByTagName("color")
+                    for (index in 0 until entries.length) {
+                        val entry = entries.item(index) as Element
+                        val literal = entry.textContent.trim()
+                        if (isTikTokBrandRed(literal)) {
+                            entry.textContent = accentShade(literal, target)
+                        }
+                    }
+                }
             }
             for ((picture, bytes) in icons) picture.writeBytes(bytes)
             for ((name, picture, split) in layers) {
@@ -176,7 +200,46 @@ internal val ACCENT_TOKENS: Map<String, Map<String, Pair<String, String>>> = lin
         "UITextPrimary" to ("aj1" to "ayb"),
         "UITextPrimaryDisplay" to ("aj2" to "ayc"),
     ),
+    "48.4.2" to linkedMapOf(
+        "UIShapePrimary" to ("akd" to "azq"),
+        "UIShapePrimary2" to ("ake" to "azr"),
+        "UIShapePrimary3" to ("akf" to "azs"),
+        "UIShapePrimary4" to ("akg" to "azt"),
+        "UIShapePrimary5" to ("akh" to "azu"),
+        "UITextPrimary" to ("am6" to "b1i"),
+        "UITextPrimaryDisplay" to ("am7" to "b1j"),
+    ),
 )
+
+/** Text/icon palette tokens drawn on top of UIShapePrimary buttons and bubbles. */
+internal val ON_PRIMARY_TEXT_TOKENS: Map<String, Set<String>> = linkedMapOf(
+    "48.4.2" to setOf("akz", "b0b", "al7", "b0j"),
+)
+
+internal fun isLightAccent(target: String): Boolean {
+    val rgb = literalRgb(target) ?: return false
+    return hsl(rgb).l >= 0.78
+}
+
+internal fun isTikTokBrandRed(literal: String): Boolean {
+    val normalized = literal.trim().lowercase(Locale.ROOT)
+    val hex6 = when {
+        normalized.startsWith("#") && normalized.length == 7 -> normalized.substring(1)
+        normalized.startsWith("#") && normalized.length == 9 -> normalized.substring(3)
+        else -> return false
+    }
+    return hex6 in setOf("fe2c55", "f1204a", "ff3b5c", "ff576f", "ff5767", "e10543", "e60541", "b50030")
+}
+
+internal fun recolorOnPrimaryItems(styles: Document, names: Set<String>, color: String) {
+    val items = styles.getElementsByTagName("item")
+    for (index in 0 until items.length) {
+        val item = items.item(index) as Element
+        if (item.getAttribute("name") in names && literalRgb(item.textContent) != null) {
+            item.textContent = color
+        }
+    }
+}
 
 /** Every palette item name the patch recolors on this build, or a refusal. */
 internal fun accentTokens(versionName: String?): Set<String> {
@@ -202,6 +265,8 @@ internal fun unreadAccentRefusal(versionName: String?): String {
  */
 internal val ACCENT_ICONS: Map<String, List<String>> = linkedMapOf(
     "47.5.3" to listOf("buw"),
+    // 48.4.2 switched the avatar follow-plus asset to WebP (`bzd` -> res/d/pc.webp).
+    "48.4.2" to emptyList(),
 )
 
 /** The drawables to recolor on this build, or a refusal. */
@@ -223,6 +288,7 @@ internal fun missingAccentIconRefusal(name: String): String =
  */
 internal val ACCENT_BADGES: Map<String, List<String>> = linkedMapOf(
     "47.5.3" to listOf("bwi", "bxo"),
+    "48.4.2" to listOf("c23", "c0x"),
 )
 
 /** The badge drawables to recolor on this build, or a refusal. */

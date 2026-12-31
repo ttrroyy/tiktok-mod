@@ -47,7 +47,7 @@ public final class SectionHeadingPreference extends Preference {
         title.setId(android.R.id.title);
         title.setTextColor(SettingsUi.textSecondary());
         title.setTextSize(12);
-        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        title.setTypeface(SettingsUi.SANS_MEDIUM);
         title.setAllCaps(true);
         title.setLetterSpacing(homeGroup ? 0.08f : 0.1f);
         title.setText(getTitle());

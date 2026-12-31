@@ -103,6 +103,7 @@ public final class StickerGallerySaver {
     /** The sticker each bound sheet is currently showing, so a reused sheet saves its own. */
     private static final WeakHashMap<View, StickerAsset> ATTACHED_SHEETS = new WeakHashMap<>();
     private static final WeakHashMap<Object, Object> STICKER_SOURCES = new WeakHashMap<>();
+    private static final ThreadLocal<Object> PENDING_STICKER_SOURCE = new ThreadLocal<>();
     private static final WeakHashMap<Activity, WeakReference<AlertDialog>> DM_PREVIEWS = new WeakHashMap<>();
 
     private StickerGallerySaver() {
@@ -113,6 +114,20 @@ public final class StickerGallerySaver {
         synchronized (STICKER_SOURCES) {
             STICKER_SOURCES.put(previewModel, source);
         }
+    }
+
+    public static void setPendingStickerSource(Object source) {
+        if (source == null) {
+            PENDING_STICKER_SOURCE.remove();
+        } else {
+            PENDING_STICKER_SOURCE.set(source);
+        }
+    }
+
+    public static void registerPendingStickerSource(Object previewModel) {
+        Object source = PENDING_STICKER_SOURCE.get();
+        PENDING_STICKER_SOURCE.remove();
+        registerStickerSource(previewModel, source);
     }
 
     /**

@@ -313,46 +313,102 @@ val downloadsPatch = bytecodePatch(
         }
 
         // Preserve the full StickerItem behind TikTok's reduced preview model for media detection.
-        StickerPreviewSourceFingerprint.method.apply {
-            val bindCallIndices = implementation!!.instructions.withIndex()
-                .filter { (_, instruction) ->
-                    instruction.getReference<MethodReference>()?.isStickerPreviewBind() == true
-                }
-                .map { it.index }
-                .toList()
+        val stickerSourceMethod = StickerPreviewSourceFingerprint.methodOrNull
+        if (stickerSourceMethod != null) {
+            stickerSourceMethod.apply {
+                val bindCallIndices = implementation!!.instructions.withIndex()
+                    .filter { (_, instruction) ->
+                        instruction.getReference<MethodReference>()?.isStickerPreviewBind() == true
+                    }
+                    .map { it.index }
+                    .toList()
 
-            if (bindCallIndices.isEmpty()) {
-                throw app.morphe.patcher.patch.PatchException(
-                    "Downloads: the sticker preview source method calls no preview bind.",
-                )
+                if (bindCallIndices.isEmpty()) {
+                    throw app.morphe.patcher.patch.PatchException(
+                        "Downloads: the sticker preview source method calls no preview bind.",
+                    )
+                }
+
+                bindCallIndices.asReversed().forEach { bindCallIndex ->
+                    val bindInstruction = implementation!!.instructions[bindCallIndex]
+                    val previewRegister = when (bindInstruction) {
+                        is FiveRegisterInstruction -> bindInstruction.registerD
+                        is RegisterRangeInstruction -> bindInstruction.startRegister + 1
+                        else -> throw PatchException(
+                            "Downloads: unsupported sticker preview bind instruction.",
+                        )
+                    }
+                    val registerProvider = getFreeRegisterProvider(bindCallIndex, 2, previewRegister)
+                    val previewTempRegister = registerProvider.getFreeRegister()
+                    val sourceTempRegister = registerProvider.getFreeRegister()
+
+                    if (previewTempRegister > 15 || sourceTempRegister > 15) {
+                        throw PatchException(
+                            "Downloads: could not allocate low registers for sticker source association.",
+                        )
+                    }
+
+                    addInstructions(
+                        bindCallIndex,
+                        """
+                            move-object/from16 v$previewTempRegister, v$previewRegister
+                            move-object/from16 v$sourceTempRegister, p2
+                            invoke-static {v$previewTempRegister, v$sourceTempRegister}, $STICKER_EXTENSION_CLASS_DESCRIPTOR->registerStickerSource(Ljava/lang/Object;Ljava/lang/Object;)V
+                        """,
+                    )
+                }
             }
-
-            bindCallIndices.asReversed().forEach { bindCallIndex ->
-                val bindInstruction = implementation!!.instructions[bindCallIndex]
-                val previewRegister = when (bindInstruction) {
-                    is FiveRegisterInstruction -> bindInstruction.registerD
-                    is RegisterRangeInstruction -> bindInstruction.startRegister + 1
-                    else -> throw PatchException(
-                        "Downloads: unsupported sticker preview bind instruction.",
-                    )
+        } else {
+            // TikTok 48.4.2 moved the comment sticker click handler into a coroutine whose
+            // invokeSuspend converts CommentStickerStruct -> StickerItem before calling the
+            // preview bind across several branches.
+            StickerPreviewSourceCoroutineFingerprint.method.apply {
+                val instructions = implementation!!.instructions.toList()
+                val convertIndex = instructions.indexOfFirst { instruction ->
+                    val reference = instruction.getReference<MethodReference>() ?: return@indexOfFirst false
+                    reference.returnType == "Lcom/ss/android/ugc/aweme/im/common/model/StickerItem;" &&
+                        reference.parameterTypes.size == 1 &&
+                        reference.parameterTypes[0].toString() == "Lcom/ss/android/ugc/aweme/comment/model/CommentStickerStruct;"
                 }
-                val registerProvider = getFreeRegisterProvider(bindCallIndex, 2, previewRegister)
-                val previewTempRegister = registerProvider.getFreeRegister()
-                val sourceTempRegister = registerProvider.getFreeRegister()
-
-                if (previewTempRegister > 15 || sourceTempRegister > 15) {
+                if (convertIndex < 0 || instructions.getOrNull(convertIndex + 1)?.opcode != Opcode.MOVE_RESULT_OBJECT) {
                     throw PatchException(
-                        "Downloads: could not allocate low registers for sticker source association.",
+                        "Downloads: the sticker preview coroutine does not store its converted StickerItem.",
                     )
                 }
-
-                addInstructions(
-                    bindCallIndex,
-                    """
-                        move-object/from16 v$previewTempRegister, v$previewRegister
-                        move-object/from16 v$sourceTempRegister, p2
-                        invoke-static {v$previewTempRegister, v$sourceTempRegister}, $STICKER_EXTENSION_CLASS_DESCRIPTOR->registerStickerSource(Ljava/lang/Object;Ljava/lang/Object;)V
-                    """,
+                val stickerRegister = (instructions[convertIndex + 1] as OneRegisterInstruction).registerA
+                val bindCallIndices = instructions.withIndex()
+                    .filter { (_, instruction) ->
+                        instruction.getReference<MethodReference>()?.isStickerPreviewBind() == true
+                    }
+                    .map { it.index }
+                    .toList()
+                if (bindCallIndices.isEmpty()) {
+                    throw PatchException(
+                        "Downloads: the sticker preview coroutine calls no preview bind.",
+                    )
+                }
+                if (bindCallIndices.first() <= convertIndex + 1) {
+                    throw PatchException(
+                        "Downloads: the sticker preview coroutine calls preview bind before converting StickerItem.",
+                    )
+                }
+                bindCallIndices.asReversed().forEach { bindCallIndex ->
+                    val bindInstruction = instructions[bindCallIndex]
+                    val previewRegister = when (bindInstruction) {
+                        is FiveRegisterInstruction -> bindInstruction.registerD
+                        is RegisterRangeInstruction -> bindInstruction.startRegister + 1
+                        else -> throw PatchException(
+                            "Downloads: unsupported sticker preview bind instruction.",
+                        )
+                    }
+                    addInstruction(
+                        bindCallIndex,
+                        "invoke-static/range {v$previewRegister .. v$previewRegister}, $STICKER_EXTENSION_CLASS_DESCRIPTOR->registerPendingStickerSource(Ljava/lang/Object;)V",
+                    )
+                }
+                addInstruction(
+                    convertIndex + 2,
+                    "invoke-static/range {v$stickerRegister .. v$stickerRegister}, $STICKER_EXTENSION_CLASS_DESCRIPTOR->setPendingStickerSource(Ljava/lang/Object;)V",
                 )
             }
         }

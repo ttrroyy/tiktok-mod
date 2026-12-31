@@ -50,12 +50,20 @@ internal object ProfileViewReportFingerprint : Fingerprint(
 
 /** Pushes the "typing…" indicator into a conversation. */
 internal object TypingStatusSenderFingerprint : Fingerprint(
-    definingClass = TYPING_STATUS_SENDER,
     custom = { method, classDef ->
-        classDef.endsWith(TYPING_STATUS_SENDER) &&
-            method.parameterTypes.size == 1 &&
+        method.parameterTypes.size == 1 &&
             method.parameterTypes[0] == "Ljava/lang/String;" &&
-            method.returnType == "V"
+            method.returnType == "V" &&
+            (
+                classDef.endsWith(TYPING_STATUS_SENDER) ||
+                    method.implementation?.instructions?.any {
+                        (it as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                            ?.reference?.let { ref ->
+                                ref is com.android.tools.smali.dexlib2.iface.reference.StringReference &&
+                                    ref.string == "sendTypingEvent"
+                            } == true
+                    } == true
+                )
     },
 )
 

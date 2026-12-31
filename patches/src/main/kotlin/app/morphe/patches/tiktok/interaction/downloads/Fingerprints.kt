@@ -226,6 +226,31 @@ internal object StickerPreviewSourceFingerprint : Fingerprint(
     },
 )
 
+internal object StickerPreviewSourceCoroutineFingerprint : Fingerprint(
+    name = "invokeSuspend",
+    returnType = "Ljava/lang/Object;",
+    parameters = listOf("Ljava/lang/Object;"),
+    custom = { method, _ ->
+        val instructions = method.implementation?.instructions ?: return@custom false
+        var convertsCommentSticker = false
+        var callsPreviewBind = false
+        for (instruction in instructions) {
+            val reference = instruction.getReference<MethodReference>() ?: continue
+            if (reference.returnType == "Lcom/ss/android/ugc/aweme/im/common/model/StickerItem;" &&
+                reference.parameterTypes.size == 1 &&
+                reference.parameterTypes[0].toString() == "Lcom/ss/android/ugc/aweme/comment/model/CommentStickerStruct;"
+            ) {
+                convertsCommentSticker = true
+            }
+            if (reference.isStickerPreviewBind()) {
+                callsPreviewBind = true
+            }
+            if (convertsCommentSticker && callsPreviewBind) return@custom true
+        }
+        false
+    },
+)
+
 internal object DownloadSuccessCoroutineFingerprint : Fingerprint(
     name = "invokeSuspend",
     returnType = "Ljava/lang/Object;",

@@ -64,8 +64,10 @@ internal fun Instruction.isHandOff(owner: String): Boolean {
     if (opcode != Opcode.INVOKE_VIRTUAL && opcode != Opcode.INVOKE_VIRTUAL_RANGE) return false
     val target = getReference<MethodReference>() ?: return false
     val parameters = target.parameterTypes.map(CharSequence::toString)
-    return target.definingClass == owner && parameters.size == 3 &&
-        parameters[0] == COMMENT && parameters[2] == "Z"
+    return target.definingClass == owner && (
+        (parameters.size == 3 && parameters[0] == COMMENT && parameters[2] == "Z") ||
+            (parameters.size == 4 && parameters[1] == COMMENT && parameters[2] == FUNCTION1)
+        )
 }
 
 internal object CommentPublishPartFingerprint : Fingerprint(

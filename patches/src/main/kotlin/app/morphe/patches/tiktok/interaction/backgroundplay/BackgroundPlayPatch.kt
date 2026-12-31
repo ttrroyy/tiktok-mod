@@ -71,7 +71,7 @@ internal const val IS_PHOTO_MODE = "isPhotoMode"
 internal object BackgroundPlaySceneCheckFingerprint : Fingerprint(
     returnType = "Z",
     parameters = listOf(AWEME, "Ljava/lang/String;", "Ljava/lang/String;"),
-    strings = listOf("search_result", "video"),
+    strings = listOf("search_result"),
     filters = listOf(methodCall(definingClass = "Ljava/util/Set;", name = "contains")),
 )
 

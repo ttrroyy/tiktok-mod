@@ -56,8 +56,8 @@ public final class SingleShareSheet {
     /** Also accounts for a sheet restored by Android after Activity recreation. */
     public static void started(Object sheet) {
         if (sheet == null) return;
-        // shortcut: TikTok 47.5.3's sheet content field; verify again when changing the base APK.
-        Object content = Reflect.readField(sheet, "LLJLLIL");
+        // TikTok 48.4.2 TuxSheet fragment content field.
+        Object content = Reflect.readField(sheet, "LLLFF");
         if (content == null || !"com.ss.android.ugc.aweme.share.core.ui.SkeletonSharePanelFragment"
                 .equals(content.getClass().getName())) return;
         Object activity = Reflect.invoke(sheet, "getActivity");

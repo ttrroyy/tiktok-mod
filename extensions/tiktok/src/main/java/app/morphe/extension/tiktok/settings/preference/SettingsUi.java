@@ -61,34 +61,37 @@ public final class SettingsUi {
         int filled = context.getResources().getIdentifier("icon_gear_fill", "raw", context.getPackageName());
         return filled == 0 ? fallback : filled;
     }
-    public static final @ColorInt int ACCENT = Color.rgb(225, 225, 225);
+    public static final @ColorInt int ACCENT = Color.WHITE;
     public static final @ColorInt int DARK_BACKGROUND = Color.BLACK;
-    public static final @ColorInt int DARK_SURFACE = Color.rgb(31, 31, 31);
-    public static final @ColorInt int DARK_SURFACE_LIFTED = Color.rgb(31, 31, 31);
-    public static final @ColorInt int DARK_BORDER = Color.rgb(53, 53, 62);
-    public static final @ColorInt int DARK_DIVIDER = Color.rgb(41, 41, 48);
-    public static final @ColorInt int DARK_TEXT_PRIMARY = Color.rgb(245, 245, 247);
-    public static final @ColorInt int DARK_TEXT_SECONDARY = Color.rgb(136, 136, 136);
-    public static final @ColorInt int DARK_TEXT_DISABLED = Color.argb(255, 109, 109, 118);
+    public static final @ColorInt int DARK_SURFACE = Color.rgb(20, 20, 22);
+    public static final @ColorInt int DARK_SURFACE_LIFTED = Color.rgb(28, 28, 30);
+    public static final @ColorInt int DARK_BORDER = Color.rgb(38, 38, 42);
+    public static final @ColorInt int DARK_DIVIDER = Color.rgb(34, 34, 38);
+    public static final @ColorInt int DARK_TEXT_PRIMARY = Color.WHITE;
+    public static final @ColorInt int DARK_TEXT_SECONDARY = Color.rgb(154, 154, 162);
+    public static final @ColorInt int DARK_TEXT_DISABLED = Color.argb(255, 102, 102, 110);
     public static final @ColorInt int DARK_ERROR = Color.rgb(225, 225, 225);
 
-    public static final @ColorInt int LIGHT_BACKGROUND = Color.rgb(245, 245, 245);
+    public static final @ColorInt int LIGHT_BACKGROUND = Color.rgb(245, 245, 247);
     public static final @ColorInt int LIGHT_SURFACE = Color.WHITE;
-    public static final @ColorInt int LIGHT_SURFACE_LIFTED = Color.argb(255, 250, 250, 250);
-    public static final @ColorInt int LIGHT_BORDER = Color.argb(255, 210, 210, 210);
-    public static final @ColorInt int LIGHT_DIVIDER = Color.argb(255, 224, 224, 224);
-    public static final @ColorInt int LIGHT_TEXT_PRIMARY = Color.rgb(22, 22, 28);
-    public static final @ColorInt int LIGHT_TEXT_SECONDARY = Color.rgb(87, 87, 98);
-    public static final @ColorInt int LIGHT_TEXT_DISABLED = Color.argb(255, 117, 117, 125);
-    public static final @ColorInt int LIGHT_ERROR = Color.rgb(45, 45, 45);
+    public static final @ColorInt int LIGHT_SURFACE_LIFTED = Color.argb(255, 250, 250, 252);
+    public static final @ColorInt int LIGHT_BORDER = Color.argb(255, 220, 220, 226);
+    public static final @ColorInt int LIGHT_DIVIDER = Color.argb(255, 232, 232, 236);
+    public static final @ColorInt int LIGHT_TEXT_PRIMARY = Color.rgb(22, 24, 35);
+    public static final @ColorInt int LIGHT_TEXT_SECONDARY = Color.rgb(110, 112, 122);
+    public static final @ColorInt int LIGHT_TEXT_DISABLED = Color.argb(255, 140, 142, 150);
+    public static final @ColorInt int LIGHT_ERROR = Color.rgb(22, 24, 35);
 
-    public static final int LIGHT_ACCENT = Color.rgb(45, 45, 45);
+    public static final int LIGHT_ACCENT = Color.rgb(22, 24, 35);
 
-    static final @ColorInt int DARK_SWITCH_TRACK_OFF = Color.rgb(100, 100, 111);
-    static final @ColorInt int LIGHT_SWITCH_TRACK_OFF = Color.rgb(116, 116, 127);
+    static final @ColorInt int DARK_SWITCH_TRACK_OFF = Color.rgb(58, 58, 63);
+    static final @ColorInt int LIGHT_SWITCH_TRACK_OFF = Color.rgb(204, 204, 210);
     static final @ColorInt int SWITCH_THUMB = Color.WHITE;
+    static final @ColorInt int DARK_SWITCH_THUMB_ON = Color.rgb(18, 18, 20);
     static final @ColorInt int DARK_SWITCH_THUMB_STROKE = Color.rgb(225, 225, 230);
-    static final @ColorInt int LIGHT_SWITCH_THUMB_STROKE = Color.rgb(116, 116, 127);
+    static final @ColorInt int LIGHT_SWITCH_THUMB_STROKE = Color.rgb(190, 190, 198);
+
+    static final Typeface SANS_MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
     public static @ColorInt int rippleTint() {
         return (accent() & 0x00FFFFFF) | 0x26000000;
@@ -244,8 +247,8 @@ public final class SettingsUi {
      * The home status card while Hushfeed is running, in the dark theme: the surface warmed
      * toward the accent, with a border between the two. The light theme keeps the plain card.
      */
-    public static final @ColorInt int DARK_STATUS_SURFACE = 0xFF1D1119;
-    public static final @ColorInt int DARK_STATUS_BORDER = 0xFF573244;
+    public static final @ColorInt int DARK_STATUS_SURFACE = Color.rgb(20, 20, 22);
+    public static final @ColorInt int DARK_STATUS_BORDER = Color.rgb(44, 44, 48);
 
     public static @ColorInt int attentionColor() {
         return isDarkMode() ? DARK_ATTENTION : LIGHT_ATTENTION;
@@ -351,23 +354,48 @@ public final class SettingsUi {
         title.setTypeface(Typeface.create("sans-serif-medium", primary ? Typeface.BOLD : Typeface.NORMAL));
     }
 
+    private static final int TAG_ROW_VIEWS = 0x7f7f4004;
+
+    private static final class RowViews {
+        final TextView title;
+        final TextView summary;
+        final Switch control;
+        RowViews(TextView title, TextView summary, Switch control) {
+            this.title = title;
+            this.summary = summary;
+            this.control = control;
+        }
+    }
+
+    private static RowViews rowViews(View view) {
+        Object tag = view.getTag(TAG_ROW_VIEWS);
+        if (tag instanceof RowViews) return (RowViews) tag;
+        TextView title = view.findViewById(android.R.id.title);
+        TextView summary = view.findViewById(android.R.id.summary);
+        Switch control = findSwitch(view);
+        RowViews holder = new RowViews(title, summary, control);
+        view.setTag(TAG_ROW_VIEWS, holder);
+        return holder;
+    }
+
     public static void stylePreferenceRow(View view) {
         Context context = view.getContext();
         view.setPaddingRelative(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
         view.setMinimumHeight(dp(context, 56));
-        TextView title = view.findViewById(android.R.id.title);
+        RowViews holder = rowViews(view);
+        TextView title = holder.title;
         if (title != null) {
             if (title.getParent() instanceof View && title.getParent() != view) {
                 ((View) title.getParent()).setPadding(0, 0, 0, 0);
             }
             title.setTextSize(TEXT_TITLE);
-            title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            title.setTypeface(SANS_MEDIUM);
             title.setTextColor(title.isEnabled() ? textPrimary() : textDisabled());
             title.setSingleLine(false);
             title.setMaxLines(Integer.MAX_VALUE);
             title.setEllipsize(null);
         }
-        TextView summary = view.findViewById(android.R.id.summary);
+        TextView summary = holder.summary;
         if (summary != null) {
             summary.setTextSize(TEXT_LABEL);
             summary.setTextColor(summary.isEnabled() ? textSecondary() : textDisabled());
@@ -377,7 +405,7 @@ public final class SettingsUi {
             summary.setLineSpacing(dp(context, 2), 1f);
             summary.setPadding(0, dp(context, 4), 0, 0);
         }
-        styleSwitches(view);
+        if (holder.control != null) styleSwitch(holder.control);
     }
 
     /** Home navigation uses the same grouped surface with a denser rhythm. */
@@ -389,13 +417,14 @@ public final class SettingsUi {
         Context context = row.getContext();
         row.setPaddingRelative(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12));
         row.setMinimumHeight(dp(context, 56));
-        TextView title = row.findViewById(android.R.id.title);
+        RowViews holder = rowViews(row);
+        TextView title = holder.title;
         if (title != null) {
             title.setTextSize(TEXT_TITLE);
             title.setTextColor(enabledTextColors(textPrimary()));
-            title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            title.setTypeface(SANS_MEDIUM);
         }
-        TextView summary = row.findViewById(android.R.id.summary);
+        TextView summary = holder.summary;
         if (summary != null) {
             summary.setTextSize(TEXT_LABEL);
             summary.setTextColor(enabledTextColors(textSecondary()));
@@ -511,29 +540,35 @@ public final class SettingsUi {
         // The track and thumb depend on the theme and nothing else, so a switch that already
         // wears this theme's pair keeps it. Four GradientDrawables and a state list per bind
         // was the cost of a scroll on a forty-row page.
+        boolean dark = isDarkMode();
         Object painted = control.getTag(TAG_SWITCH_PAINT);
-        if (painted instanceof Boolean && (Boolean) painted == isDarkMode()
+        if (painted instanceof Boolean && (Boolean) painted == dark
                 && control.getTrackDrawable() != null && control.getThumbDrawable() != null) {
             return;
         }
-        control.setTag(TAG_SWITCH_PAINT, isDarkMode());
+        control.setTag(TAG_SWITCH_PAINT, dark);
+        int onTrack = dark ? Color.WHITE : LIGHT_ACCENT;
+        int onTrackDisabled = dark ? 0x66FFFFFF : 0x66161823;
+        int offTrack = dark ? DARK_SWITCH_TRACK_OFF : LIGHT_SWITCH_TRACK_OFF;
         StateListDrawable track = new StateListDrawable();
-        // Checked-and-disabled first, or the -state_enabled entry below answers for it and a
-        // greyed switch looks the same on as off: a reader cannot see what state it will come
-        // back in when the parent is turned on again.
+        // Checked-and-disabled first, or the -state_enabled entry below answers for it.
         track.addState(new int[]{-android.R.attr.state_enabled, android.R.attr.state_checked},
-                switchShape(context, 0x660be09b, 44, 26, 13));
+                switchShape(context, onTrackDisabled, 44, 26, 13));
         track.addState(new int[]{-android.R.attr.state_enabled},
                 switchShape(context, border(), 44, 26, 13));
         track.addState(new int[]{android.R.attr.state_checked},
-                switchShape(context, 0xff0be09b, 44, 26, 13));
-        track.addState(new int[]{}, switchShape(context,
-                isDarkMode() ? DARK_SWITCH_TRACK_OFF : LIGHT_SWITCH_TRACK_OFF, 44, 26, 13));
+                switchShape(context, onTrack, 44, 26, 13));
+        track.addState(new int[]{}, switchShape(context, offTrack, 44, 26, 13));
         control.setTrackTintList(null);
         control.setThumbTintList(null);
         control.setTrackDrawable(track);
-        GradientDrawable thumb = switchShape(context, SWITCH_THUMB, 22, 22, 11);
-        thumb.setStroke(dp(context, 1), isDarkMode() ? DARK_SWITCH_THUMB_STROKE : LIGHT_SWITCH_THUMB_STROKE);
+        StateListDrawable thumb = new StateListDrawable();
+        GradientDrawable thumbOn = switchShape(context, dark ? DARK_SWITCH_THUMB_ON : Color.WHITE, 20, 20, 10);
+        thumbOn.setStroke(dp(context, 1), dark ? Color.WHITE : LIGHT_ACCENT);
+        GradientDrawable thumbOff = switchShape(context, SWITCH_THUMB, 20, 20, 10);
+        thumbOff.setStroke(dp(context, 1), dark ? DARK_SWITCH_THUMB_STROKE : LIGHT_SWITCH_THUMB_STROKE);
+        thumb.addState(new int[]{android.R.attr.state_checked}, thumbOn);
+        thumb.addState(new int[]{}, thumbOff);
         control.setThumbDrawable(thumb);
         control.setSwitchMinWidth(dp(context, 44));
         control.setThumbTextPadding(0);
@@ -599,6 +634,7 @@ public final class SettingsUi {
     /** A rounded stroke in the accent, painted inside its own bounds, while focused. */
     private static final class FocusRingDrawable extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
         private final float radius;
         private final float width;
         private boolean lit;
@@ -616,9 +652,10 @@ public final class SettingsUi {
             float inset = width / 2f;
             if (bounds.width() <= width || bounds.height() <= width) return;
             paint.setColor(accent());
-            canvas.drawRoundRect(new RectF(bounds.left + inset, bounds.top + inset,
-                            bounds.right - inset, bounds.bottom - inset),
-                    Math.max(0f, radius - inset), Math.max(0f, radius - inset), paint);
+            rect.set(bounds.left + inset, bounds.top + inset,
+                    bounds.right - inset, bounds.bottom - inset);
+            float corner = Math.max(0f, radius - inset);
+            canvas.drawRoundRect(rect, corner, corner, paint);
         }
 
         @Override public boolean isStateful() { return true; }
@@ -672,6 +709,10 @@ public final class SettingsUi {
 
     private static final class GroupRowDrawable extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF frame = new RectF();
+        private final RectF ring = new RectF();
+        private final Path ringPath = new Path();
+        private final float[] ringRadii = new float[8];
         private final boolean first, last;
         private final float radius, inset;
         private final Context context;
@@ -689,7 +730,7 @@ public final class SettingsUi {
         @Override public void draw(Canvas canvas) {
             Rect bounds = getBounds();
             float top = bounds.top, bottom = bounds.bottom;
-            RectF frame = new RectF(bounds.left + 0.5f, first ? top + 0.5f : top - radius,
+            frame.set(bounds.left + 0.5f, first ? top + 0.5f : top - radius,
                     bounds.right - 0.5f, last ? bottom - 0.5f : bottom + radius);
             canvas.save();
             canvas.clipRect(bounds);
@@ -707,27 +748,20 @@ public final class SettingsUi {
             paint.setColor(activated ? accent() : surface());
             canvas.drawRoundRect(frame, radius, radius, paint);
             if (focused) {
-                // Last, and with its own stroke width: this Paint is shared, and a ring drawn
-                // before the divider left the divider at the ring's width, which on a 3x screen
-                // is a six pixel grey bar under every focused row of a card.
                 float width = dp(context, FOCUS_RING_DP);
-                float inset = width / 2f;
-                // Against the row's own box rather than the card frame. A middle row's frame
-                // runs a radius past the top and bottom of the clip, so a ring drawn on it kept
-                // only its two vertical edges and the reader saw a pair of bars, no ring.
-                RectF ring = new RectF(bounds.left + inset, top + inset,
-                        bounds.right - inset, bottom - inset);
-                float outer = Math.max(0f, radius - inset);
+                float ringInset = width / 2f;
+                ring.set(bounds.left + ringInset, top + ringInset,
+                        bounds.right - ringInset, bottom - ringInset);
+                float outer = Math.max(0f, radius - ringInset);
                 float head = first ? outer : 0f;
                 float foot = last ? outer : 0f;
-                // Clockwise from the top left, two values per corner: rounded only where the
-                // card is, square where this row meets its neighbour.
-                Path path = new Path();
-                path.addRoundRect(ring, new float[]{head, head, head, head,
-                        foot, foot, foot, foot}, Path.Direction.CW);
+                ringRadii[0] = head; ringRadii[1] = head; ringRadii[2] = head; ringRadii[3] = head;
+                ringRadii[4] = foot; ringRadii[5] = foot; ringRadii[6] = foot; ringRadii[7] = foot;
+                ringPath.reset();
+                ringPath.addRoundRect(ring, ringRadii, Path.Direction.CW);
                 paint.setStrokeWidth(width);
                 paint.setColor(accent());
-                canvas.drawPath(path, paint);
+                canvas.drawPath(ringPath, paint);
             }
             canvas.restore();
         }

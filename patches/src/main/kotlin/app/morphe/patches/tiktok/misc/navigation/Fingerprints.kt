@@ -35,21 +35,38 @@ private const val BOTTOM_TAB_SCENE = "scene_get_bottom_tab"
  */
 private fun Method.isTabModelList(classDef: ClassDef, scene: String): Boolean {
     val instructions = implementation?.instructions?.toList() ?: return false
-    if (instructions.size != 3) return false
-    if (instructions[0].opcode != Opcode.INVOKE_VIRTUAL) return false
-    if (instructions[1].opcode != Opcode.IGET_OBJECT) return false
-    if (instructions[2].opcode != Opcode.RETURN_OBJECT) return false
-    val list = instructions[1].getReference<FieldReference>() ?: return false
-    if (list.definingClass != classDef.type || list.type != COPY_ON_WRITE) return false
-    val ensure = instructions[0].getReference<MethodReference>() ?: return false
-    if (ensure.definingClass != classDef.type) return false
-    if (ensure.returnType != "V" || ensure.parameterTypes.isNotEmpty()) return false
-    val filler = classDef.methods.firstOrNull {
-        it.name == ensure.name && it.returnType == "V" && it.parameterTypes.none()
-    } ?: return false
-    return filler.implementation?.instructions?.any {
-        it.getReference<StringReference>()?.string == scene
-    } == true
+    if (instructions.size == 3 &&
+        instructions[0].opcode == Opcode.INVOKE_VIRTUAL &&
+        instructions[1].opcode == Opcode.IGET_OBJECT &&
+        instructions[2].opcode == Opcode.RETURN_OBJECT
+    ) {
+        val list = instructions[1].getReference<FieldReference>() ?: return false
+        if (list.definingClass != classDef.type || list.type != COPY_ON_WRITE) return false
+        val ensure = instructions[0].getReference<MethodReference>() ?: return false
+        if (ensure.definingClass != classDef.type) return false
+        if (ensure.returnType != "V" || ensure.parameterTypes.isNotEmpty()) return false
+        val filler = classDef.methods.firstOrNull {
+            it.name == ensure.name && it.returnType == "V" && it.parameterTypes.none()
+        } ?: return false
+        return filler.implementation?.instructions?.any {
+            it.getReference<StringReference>()?.string == scene
+        } == true
+    }
+    // 48.4.2+: TabAbilityAssem getters invoke an async compat report with TOP_TAB/BOTTOM_TAB before returning the list.
+    val expectedEnum = if (scene == TOP_TAB_SCENE) "TOP_TAB" else "BOTTOM_TAB"
+    return returnType == "Ljava/util/List;" &&
+        parameterTypes.isEmpty() &&
+        instructions.lastOrNull()?.opcode == Opcode.RETURN_OBJECT &&
+        instructions.any {
+            it.opcode == Opcode.SGET_OBJECT &&
+                it.getReference<FieldReference>()?.name == expectedEnum
+        } &&
+        instructions.any {
+            it.opcode == Opcode.IGET_OBJECT &&
+                it.getReference<FieldReference>()?.let { field ->
+                    field.definingClass == classDef.type && field.type == COPY_ON_WRITE
+                } == true
+        }
 }
 
 /** The one getter for [scene], or nothing, so that a second appearing is a failure to read. */

@@ -91,7 +91,7 @@ internal fun installSplashAdSwitch() {
 
     val fixedBooleanMethods = reviewedBooleanMethods(
         SPLASH_SETTING_DESCRIPTOR,
-        listOf(9, 11),
+        listOf(9, 12),
         "SplashSettingServiceImpl",
     ) + reviewedBooleanMethods(
         REALTIME_SPLASH_DESCRIPTOR,

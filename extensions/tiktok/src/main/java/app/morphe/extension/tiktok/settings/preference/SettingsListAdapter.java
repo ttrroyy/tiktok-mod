@@ -73,22 +73,51 @@ final class SettingsListAdapter extends BaseAdapter implements WrapperListAdapte
         return width - list.getPaddingLeft() - list.getPaddingRight();
     }
 
+    private static final int TAG_ADAPTER_VIEWS = 0x7f7f4005;
+
+    private static final class AdapterViews {
+        final View icon;
+        final TextView title;
+        final TextView summary;
+        final ViewGroup widget;
+        ImageView chevron;
+
+        AdapterViews(View row) {
+            this.icon = row.findViewById(android.R.id.icon_frame);
+            this.title = row.findViewById(android.R.id.title);
+            this.summary = row.findViewById(android.R.id.summary);
+            this.widget = row.findViewById(android.R.id.widget_frame);
+            this.chevron = this.widget != null ? this.widget.findViewWithTag("hushfeed_chevron") : null;
+        }
+    }
+
+    private static AdapterViews adapterViews(View row) {
+        Object tag = row.getTag(TAG_ADAPTER_VIEWS);
+        if (tag instanceof AdapterViews) return (AdapterViews) tag;
+        AdapterViews views = new AdapterViews(row);
+        row.setTag(TAG_ADAPTER_VIEWS, views);
+        return views;
+    }
+
     @Override public View getView(int position, View convertView, ViewGroup parent) {
         View row = delegate.getView(position, convertView, parent);
-        if (isErrorMessage(getItem(position))) {
+        Object item = getItem(position);
+        if (isErrorMessage(item)) {
             SettingsUi.styleErrorHeading(row);
             return row;
         }
         if (isBoundary(position)) return row;
-        Preference preference = (Preference) getItem(position);
+        Preference preference = (Preference) item;
+        boolean first = isBoundary(position - 1);
+        boolean last = isBoundary(position + 1);
         if (preference instanceof SettingsMenuPreference && ((SettingsMenuPreference) preference).isCompact()) {
-            SettingsUi.styleCompactMenuRow(row, isBoundary(position + 1),
+            SettingsUi.styleCompactMenuRow(row, last,
                     ((SettingsMenuPreference) preference).isAbout());
-            SettingsUi.applyGroupedRow(row, isBoundary(position - 1), isBoundary(position + 1));
+            SettingsUi.applyGroupedRow(row, first, last);
             return row;
         }
         SettingsUi.stylePreferenceRow(row);
-        SettingsUi.applyGroupedRow(row, isBoundary(position - 1), isBoundary(position + 1));
+        SettingsUi.applyGroupedRow(row, first, last);
         if (preference instanceof SwitchPreference) SettingsUi.reflowSwitchRow(row, rowWidth(parent));
         // The recovery page's two actions were styled while the rows were bound, and the row
         // styling above painted over it, so Retry and Back came out as two identical rows.
@@ -98,21 +127,20 @@ final class SettingsListAdapter extends BaseAdapter implements WrapperListAdapte
             SettingsUi.styleErrorAction(row,
                     AbstractPreferenceFragment.INITIALIZATION_RETRY_KEY.equals(key));
         }
+        AdapterViews views = adapterViews(row);
         if (preference instanceof SettingsMenuPreference) {
             row.setPaddingRelative(SettingsUi.dp(row.getContext(), 16), SettingsUi.dp(row.getContext(), 14),
                     SettingsUi.dp(row.getContext(), 16), SettingsUi.dp(row.getContext(), 14));
-            ((TextView) row.findViewById(android.R.id.title)).setTextSize(SettingsUi.TEXT_TITLE);
+            if (views.title != null) views.title.setTextSize(SettingsUi.TEXT_TITLE);
             return row;
         }
 
-        View icon = row.findViewById(android.R.id.icon_frame);
-        if (icon != null) icon.setVisibility(View.GONE);
-        TextView summary = row.findViewById(android.R.id.summary);
-        if (summary != null && (preference instanceof ListPreference
+        if (views.icon != null) views.icon.setVisibility(View.GONE);
+        if (views.summary != null && (preference instanceof ListPreference
                 || preference instanceof DownloadPathPreference)) {
-            summary.setTextColor(preference.isEnabled() ? SettingsUi.accent() : SettingsUi.textDisabled());
+            views.summary.setTextColor(preference.isEnabled() ? SettingsUi.accent() : SettingsUi.textDisabled());
         }
-        ViewGroup widget = row.findViewById(android.R.id.widget_frame);
+        ViewGroup widget = views.widget;
         // A row that acts on the tap gets no chevron. Reset, Undo, Start today over and the two
         // clear rows all wore the one that means "opens a page", which is the wrong promise to
         // make about a row that replaces every setting.
@@ -120,7 +148,7 @@ final class SettingsListAdapter extends BaseAdapter implements WrapperListAdapte
                 && ((app.morphe.extension.shared.settings.preference.ImmediateAction) preference).actsOnTap();
         if (widget != null && !acts && !(preference instanceof SwitchPreference) && preference.isSelectable()) {
             widget.setVisibility(View.VISIBLE);
-            if (widget.findViewWithTag("hushfeed_chevron") == null) {
+            if (views.chevron == null) {
                 ImageView arrow = new ImageView(row.getContext());
                 arrow.setTag("hushfeed_chevron");
                 arrow.setImageDrawable(new SettingsMenuPreference.ChevronDrawable(row.getContext()));
@@ -130,17 +158,17 @@ final class SettingsListAdapter extends BaseAdapter implements WrapperListAdapte
                 params.gravity = Gravity.CENTER_VERTICAL;
                 params.setMarginStart(SettingsUi.dp(row.getContext(), 12));
                 widget.addView(arrow, params);
+                views.chevron = arrow;
+            } else if (views.chevron.getParent() == null) {
+                widget.addView(views.chevron);
             }
-        } else if (widget != null) {
+        } else if (widget != null && views.chevron != null) {
             // Rows are recycled, and one class can make both kinds: Back up and Restore open a
             // file picker and keep the chevron, Reset and Undo act and do not. Adding one and
             // never taking it away meant "Reset settings" wore a chevron as soon as "Back up
             // settings" had scrolled past it, which is the promise this exists to stop making.
-            View stale = widget.findViewWithTag("hushfeed_chevron");
-            if (stale != null) {
-                widget.removeView(stale);
-                // The frame is here for the chevron on these rows, and an empty one still takes
-                // width. Preference hides it when the view is built, which reuse skips.
+            if (views.chevron.getParent() == widget) {
+                widget.removeView(views.chevron);
                 if (widget.getChildCount() == 0) widget.setVisibility(View.GONE);
             }
         }

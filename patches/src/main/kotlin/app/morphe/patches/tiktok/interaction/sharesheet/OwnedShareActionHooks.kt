@@ -48,9 +48,11 @@ private val CLICK_PARAMETERS = listOf(CONTEXT, BASE_PACKAGE)
 
 internal fun Method.isReportActionConstructor(): Boolean {
     val parameters = parameterTypes.map(CharSequence::toString)
-    return name == "<init>" && returnType == "V" && parameters.size == 6 &&
+    val baseMatch = name == "<init>" && returnType == "V" && parameters.size >= 6 &&
         parameters[0] == AWEME && parameters[1].startsWith("L") &&
-        parameters.drop(2) == listOf(STRING, STRING, ACTIVITY, "Landroidx/fragment/app/Fragment;")
+        parameters.subList(2, 6) == listOf(STRING, STRING, ACTIVITY, "Landroidx/fragment/app/Fragment;")
+    if (!baseMatch) return false
+    return parameters.size == 6 || (parameters.size == 7 && parameters[6] in setOf("Z", "I"))
 }
 
 private fun Method.constantString(value: String): Boolean {
@@ -115,7 +117,6 @@ internal fun ClassDef.isNativeReportAction(): Boolean {
 internal object NativeReportActionFingerprint : Fingerprint(
     name = "<init>",
     returnType = "V",
-    parameters = listOf(AWEME, "L", STRING, STRING, ACTIVITY, "Landroidx/fragment/app/Fragment;"),
     filters = listOf(fieldAccess(opcode = Opcode.IPUT_OBJECT, type = AWEME)),
     custom = { method, classDef -> method.isReportActionConstructor() && classDef.isNativeReportAction() },
 )
@@ -225,24 +226,45 @@ internal fun MutableMethod.frameOwnedShareIcon(check: OwnedShareFrameCheck) {
 }
 
 internal fun Method.withOwnedShareBody(action: ClassDef): MutableMethod {
-    val constructor = action.methods.single { it.isReportActionConstructor() }
+    val constructor = action.methods.firstOrNull {
+        it.isReportActionConstructor() && it.parameterTypes.size == 6
+    } ?: action.methods.first {
+        it.isReportActionConstructor() && it.parameterTypes.size == 7 && it.parameterTypes[6].toString() == "Z"
+    }
+    val hasExtra = constructor.parameterTypes.size == 7
     check(AccessFlags.STATIC.isSet(accessFlags) && returnType == OBJECT &&
         parameterTypes.map(CharSequence::toString) == listOf(ACTIVITY, OBJECT)) { "$BLOCK: invalid native factory" }
-    return cloneMutable(additionalRegisters = 7).apply {
+    return cloneMutable(additionalRegisters = if (hasExtra) 8 else 7).apply {
         addInstructions(
             0,
-            """
-                check-cast p1, $AWEME
-                new-instance v0, ${action.type}
-                move-object/from16 v1, p1
-                const/4 v2, 0x0
-                const-string v3, ""
-                move-object v4, v3
-                move-object/from16 v5, p0
-                const/4 v6, 0x0
-                invoke-direct/range { v0 .. v6 }, ${action.type}-><init>(${constructor.parameterTypes.joinToString("")})V
-                return-object v0
-            """,
+            if (hasExtra) {
+                """
+                    check-cast p1, $AWEME
+                    new-instance v0, ${action.type}
+                    move-object/from16 v1, p1
+                    const/4 v2, 0x0
+                    const-string v3, ""
+                    move-object v4, v3
+                    move-object/from16 v5, p0
+                    const/4 v6, 0x0
+                    const/4 v7, 0x0
+                    invoke-direct/range { v0 .. v7 }, ${action.type}-><init>(${constructor.parameterTypes.joinToString("")})V
+                    return-object v0
+                """
+            } else {
+                """
+                    check-cast p1, $AWEME
+                    new-instance v0, ${action.type}
+                    move-object/from16 v1, p1
+                    const/4 v2, 0x0
+                    const-string v3, ""
+                    move-object v4, v3
+                    move-object/from16 v5, p0
+                    const/4 v6, 0x0
+                    invoke-direct/range { v0 .. v6 }, ${action.type}-><init>(${constructor.parameterTypes.joinToString("")})V
+                    return-object v0
+                """
+            },
         )
     }
 }
