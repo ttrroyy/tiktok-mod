@@ -66,7 +66,9 @@ jobs:
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./gradlew :extensions:tiktok:testDebugUnitTest --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew :extensions:tiktok:testDebugUnitTest --no-daemon
 
       - name: Build patch bundle
         env:
