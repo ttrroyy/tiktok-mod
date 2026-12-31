@@ -52,7 +52,7 @@ internal fun Method.isReportActionConstructor(): Boolean {
         parameters[0] == AWEME && parameters[1].startsWith("L") &&
         parameters.subList(2, 6) == listOf(STRING, STRING, ACTIVITY, "Landroidx/fragment/app/Fragment;")
     if (!baseMatch) return false
-    return parameters.size == 6 || (parameters.size == 7 && parameters[6] in setOf("Z", "I"))
+    return parameters.size == 6 || (parameters.size == 7 && parameters[6] == "Z")
 }
 
 private fun Method.constantString(value: String): Boolean {

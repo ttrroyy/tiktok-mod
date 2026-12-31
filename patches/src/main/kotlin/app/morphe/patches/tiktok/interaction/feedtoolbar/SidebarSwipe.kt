@@ -12,11 +12,13 @@ import app.morphe.patches.tiktok.misc.theme.declaredVersions
 import app.morphe.patches.tiktok.shared.checkBooleanWhenOn
 import app.morphe.patches.tiktok.shared.returnBooleanWhenOn
 import app.morphe.util.addInstruction
+import app.morphe.util.addInstructionsWithLabels
 import app.morphe.util.getReference
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.ClassDef
 import com.android.tools.smali.dexlib2.iface.Method
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 private const val PATCH = "Hide feed LIVE button"
@@ -71,18 +73,58 @@ internal fun BytecodePatchContext.hookSidebarSwipeOn(versionName: String): Boole
     return true
 }
 
+internal object SidebarSwipeInlineFingerprint : Fingerprint(
+    returnType = "Z",
+    parameters = listOf("F", "F", "I"),
+    filters = listOf(methodCall(definingClass = HOME_SIDEBAR_SERVICE, returnType = "Z", parameters = emptyList())),
+    custom = { method, classDef ->
+        !AccessFlags.STATIC.isSet(method.accessFlags) &&
+            classDef.methods.any { sibling ->
+                sibling.returnType == "Z" && sibling.parameterTypes.map { it.toString() } == listOf("F", "F")
+            }
+    },
+)
+
 /** The guard alone, without the settings flag that shows the row, so a probe patch can run it. */
 internal fun BytecodePatchContext.hookSidebarSwipe(versionName: String): Boolean {
-    val question = if (versionName in declaredVersions()) {
+    val question = SidebarSwipeFingerprint.methodOrNull
+    if (question != null) {
+        question.checkBooleanWhenOn(PATCH)
+        question.returnBooleanWhenOn(PATCH, "$FEATURE_CONTROLS->sidebarSwipeOff()Z", false)
+        return true
+    }
+    // 48.4.2+ inlined the IHomeSidebarService check inside the (F, F, I)Z scroll checker.
+    val inlineMethod = SidebarSwipeInlineFingerprint.methodOrNull
+    if (inlineMethod != null) {
+        val instructions = inlineMethod.implementation?.instructions?.toList().orEmpty()
+        val askAt = instructions.indexOfLast { ins ->
+            ins.opcode == Opcode.INVOKE_INTERFACE && ins.getReference<MethodReference>()?.let {
+                it.definingClass == HOME_SIDEBAR_SERVICE && it.returnType == "Z" && it.parameterTypes.isEmpty()
+            } == true
+        }
+        val moveResult = instructions.getOrNull(askAt + 1)
+        if (askAt >= 0 && moveResult?.opcode == Opcode.MOVE_RESULT) {
+            val resultReg = (moveResult as OneRegisterInstruction).registerA
+            if (resultReg <= 15) {
+                inlineMethod.addInstructionsWithLabels(
+                    askAt + 2,
+                    """
+                        if-eqz v$resultReg, :sidebar_done
+                        invoke-static {}, $FEATURE_CONTROLS->sidebarSwipeOff()Z
+                        move-result v$resultReg
+                        xor-int/lit8 v$resultReg, v$resultReg, 0x1
+                        :sidebar_done
+                        nop
+                    """,
+                )
+                return true
+            }
+        }
+    }
+    if (versionName in declaredVersions()) {
+        // Trigger the descriptive failure from the primary fingerprint.
         SidebarSwipeFingerprint.method
-    } else {
-        SidebarSwipeFingerprint.methodOrNull
     }
-    if (question == null) {
-        println("[$PATCH] Left out the side menu swipe on $versionName: no swipe check found.")
-        return false
-    }
-    question.checkBooleanWhenOn(PATCH)
-    question.returnBooleanWhenOn(PATCH, "$FEATURE_CONTROLS->sidebarSwipeOff()Z", false)
-    return true
+    println("[$PATCH] Left out the side menu swipe on $versionName: no swipe check found.")
+    return false
 }

@@ -1024,8 +1024,8 @@ internal fun MutableMethod.raiseFollowFeedFirstReadCount() {
                 (it.name == "followFeedGet" || it.name == "followFeedPost")
         } == true
     }
-    if (calls.size != 2) {
-        throw PatchException("Following first read: ${calls.size} Following API calls, expected 2")
+    if (calls.isEmpty() || calls.size > 2) {
+        throw PatchException("Following first read: ${calls.size} Following API calls, expected 1 or 2")
     }
     calls.asReversed().forEach { (index, call) ->
         val range = call as? RegisterRangeInstruction

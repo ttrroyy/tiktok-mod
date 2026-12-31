@@ -19,6 +19,7 @@ import com.android.tools.smali.dexlib2.iface.reference.StringReference
 
 /** The log line TikTok writes when a phone low on space shortens the lifetime. Only the calculation writes it. */
 internal const val OFFLINE_LIFETIME_LOG = "resolveExpiredIntervalMs: low-storage override="
+internal const val OFFLINE_LIFETIME_TIER_LOG = "resolveExpiredIntervalMs: low-storage tier override="
 
 /** When the offline page was last opened, which picks between TikTok's two fallback lifetimes. */
 internal const val OFFLINE_DETAIL_VISIT_KEY = "key_last_enter_offline_detail_timestamp"
@@ -40,7 +41,13 @@ internal object OfflineVideoLifetimeFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
     returnType = "J",
     parameters = emptyList(),
-    strings = listOf(OFFLINE_LIFETIME_LOG, OFFLINE_DETAIL_VISIT_KEY),
+    strings = listOf(OFFLINE_DETAIL_VISIT_KEY),
+    custom = { method, _ ->
+        method.implementation?.instructions?.any { ins ->
+            val value = ins.getReference<StringReference>()?.string
+            value == OFFLINE_LIFETIME_LOG || value == OFFLINE_LIFETIME_TIER_LOG
+        } == true
+    },
 )
 
 /**

@@ -193,12 +193,18 @@ private const val FOLLOW_FEED_API_DESCRIPTOR = "Lcom/ss/android/ugc/aweme/follow
 internal object FollowFeedRequestFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
     custom = { method, _ ->
-        val calls = method.implementation?.instructions
+        val instructions = method.implementation?.instructions
+        val calls = instructions
             ?.mapNotNull { it.getReference<MethodReference>() }
             ?.filter { it.definingClass == FOLLOW_FEED_API_DESCRIPTOR }
             ?.map { it.name }
             ?: emptyList()
-        "followFeedGet" in calls && "followFeedPost" in calls
+        val hasBoth = "followFeedGet" in calls && "followFeedPost" in calls
+        val hasPostOnlyWithTwenty = "followFeedPost" in calls && instructions?.any {
+            it is com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction &&
+                it.narrowLiteral == 20
+        } == true
+        hasBoth || hasPostOnlyWithTwenty
     },
 )
 

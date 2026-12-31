@@ -324,15 +324,16 @@ internal fun Method.coldStartTab(): ColdStartTab? {
     } ?: return null
     val switch = instructions[switchAt] as FiveRegisterInstruction
     if (switch.registerCount != 4) return null
-    val intentResult = instructions[switchAt - 2]
-    if (intentResult.opcode != Opcode.MOVE_RESULT_OBJECT) return null
+    val getIntentAt = instructions.subList(0, switchAt).indexOfLast { instruction ->
+        instruction.opcode == Opcode.INVOKE_VIRTUAL && instruction.getReference<MethodReference>()?.let {
+            it.name == "getIntent" && it.returnType == INTENT && it.parameterTypes.isEmpty()
+        } == true
+    }
+    if (getIntentAt < 0) return null
+    val intentResult = instructions.getOrNull(getIntentAt + 1)
+    if (intentResult?.opcode != Opcode.MOVE_RESULT_OBJECT) return null
     if ((intentResult as OneRegisterInstruction).registerA != switch.registerD) return null
-    val getIntent = instructions[switchAt - 3]
-    val readsIntent = getIntent.opcode == Opcode.INVOKE_VIRTUAL && getIntent.getReference<MethodReference>()?.let {
-        it.name == "getIntent" && it.returnType == INTENT && it.parameterTypes.isEmpty()
-    } == true
-    if (!readsIntent) return null
-    val activity = (getIntent as FiveRegisterInstruction).registerC
+    val activity = (instructions[getIntentAt] as FiveRegisterInstruction).registerC
     val tag = switch.registerF
     val join = instructions.indices.firstOrNull { i ->
         i + 4 < switchAt && instructions[i].opcode == Opcode.CONST_STRING &&

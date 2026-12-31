@@ -252,13 +252,32 @@ val backgroundPlayPatch = bytecodePatch(
             )
         }
 
-        // Photo posts first: on 47.0.3 their check comes after the list lookup in the same method.
+        // Photo posts first: on 47.0.3 their check comes after the list lookup in the same method;
+        // on 48.4.2 it delegates through IBackgroundPlayService -> BackgroundPlayServiceImpl.
         val check = BackgroundPlaySceneCheckFingerprint.method
         val checkInstructions = check.implementation!!.instructions.toList()
         val photoCheck = if (checkInstructions.photoModeCall() >= 0) check else {
             checkInstructions.filter { it.isStaticAwemeCheck() }
                 .map { it.getReference<MethodReference>()!!.getMutableMethod() }
                 .firstOrNull { it.implementation!!.instructions.toList().photoModeCall() >= 0 }
+                ?: run {
+                    var found: MutableMethod? = null
+                    classDefForEach { classDef ->
+                        if (found != null) return@classDefForEach
+                        if ("Lcom/ss/android/ugc/aweme/backgroundplay/IBackgroundPlayService;" !in classDef.interfaces) {
+                            return@classDefForEach
+                        }
+                        val candidate = classDef.methods.firstOrNull { method ->
+                            method.returnType == "Z" &&
+                                method.parameterTypes.map(CharSequence::toString) == listOf(AWEME) &&
+                                method.implementation?.instructions?.toList()?.photoModeCall()?.let { it >= 0 } == true
+                        }
+                        if (candidate != null) {
+                            found = mutableClassDefBy(classDef).findMutableMethodOf(candidate)
+                        }
+                    }
+                    found
+                }
                 ?: throw PatchException("Keep playing in the background: the scene check no longer rules out photo posts where it's expected to.")
         }
         photoCheck.apply {
