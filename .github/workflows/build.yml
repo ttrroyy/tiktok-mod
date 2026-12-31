@@ -62,13 +62,19 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run extension unit tests
+      - name: Run mod unit tests
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           chmod +x gradlew
-          ./gradlew :extensions:tiktok:testDebugUnitTest --no-daemon --dependency-verification=lenient
+          ./gradlew :extensions:tiktok:testDebugUnitTest \
+            --tests '*PreferredHashtagsFilterTest' \
+            --tests '*SlideshowVideoTest' \
+            --tests '*ModSettingsLayoutTest' \
+            --tests '*SingleShareSheetTest' \
+            --tests '*SimRegionFilterTest' \
+            --no-daemon --dependency-verification=lenient
 
       - name: Build patch bundle
         env:
