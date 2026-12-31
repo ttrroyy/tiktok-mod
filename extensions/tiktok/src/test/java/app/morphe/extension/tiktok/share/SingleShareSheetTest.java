@@ -75,11 +75,11 @@ public class SingleShareSheetTest {
 
     @Test public void restoredShareSheetIsRecognizedButUnrelatedDialogsAreIgnored() {
         Sheet sheet = new Sheet(activity);
-        sheet.LLJLLIL = new Object();
+        sheet.LLLFF = new Object();
         SingleShareSheet.started(sheet);
         assertTrue(SingleShareSheet.begin(activity));
         SingleShareSheet.completed(activity, null);
-        sheet.LLJLLIL = new SkeletonSharePanelFragment();
+        sheet.LLLFF = new SkeletonSharePanelFragment();
         SingleShareSheet.started(sheet);
         advance(3000);
         assertFalse(SingleShareSheet.begin(activity));
@@ -101,7 +101,7 @@ public class SingleShareSheetTest {
 
     public static final class Sheet {
         public boolean mDismissed;
-        public Object LLJLLIL;
+        public Object LLLFF;
         boolean added = true;
         Dialog dialog;
         final Activity owner;

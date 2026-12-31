@@ -134,11 +134,27 @@ val accentColorPatch = resourcePatch(
             val onPrimaryTokens = if (!wallpaper && isLightAccent(target)) {
                 ON_PRIMARY_TEXT_TOKENS[packageMetadata.versionName].orEmpty()
             } else emptySet()
+            val inverseLayouts = if (!wallpaper && isLightAccent(target)) {
+                ON_PRIMARY_INVERSE_LAYOUTS[packageMetadata.versionName]
+            } else null
             for (file in files) {
                 document(file.relativeTo(get(".")).invariantSeparatorsPath).use {
                     recolorAccentItems(it, tokens, accentRecolor(wallpaper, target, wallpaperLiterals))
                     if (onPrimaryTokens.isNotEmpty()) {
                         recolorOnPrimaryItems(it, onPrimaryTokens, "#ff000000")
+                    }
+                }
+            }
+            if (inverseLayouts != null) {
+                val (attrName, layoutNames) = inverseLayouts
+                decode(*layoutNames.map { "res/layout*/$it.xml" }.toTypedArray())
+                val layoutDirs = get("res").listFiles().orEmpty()
+                    .filter { it.isDirectory && it.name.startsWith("layout") }
+                for (name in layoutNames) {
+                    for (layoutFile in layoutDirs.map { it.resolve("$name.xml") }.filter { it.isFile }) {
+                        document(layoutFile.relativeTo(get(".")).invariantSeparatorsPath).use { xml ->
+                            replaceAttrReferences(xml, attrName, "#ff000000")
+                        }
                     }
                 }
             }
@@ -215,6 +231,38 @@ internal val ACCENT_TOKENS: Map<String, Map<String, Pair<String, String>>> = lin
 internal val ON_PRIMARY_TEXT_TOKENS: Map<String, Set<String>> = linkedMapOf(
     "48.4.2" to setOf("akz", "b0b", "al7", "b0j"),
 )
+
+/**
+ * Layouts whose entire foreground uses a constant-white attr (e.g. `?attr/hr` on the floating
+ * inbox bubble and unread count pills) directly on top of a UIShapePrimary / badge background.
+ * When the accent is light/white, invert that foreground attr in those layouts to black so text
+ * and icons stay readable.
+ */
+internal val ON_PRIMARY_INVERSE_LAYOUTS: Map<String, Pair<String, List<String>>> = linkedMapOf(
+    "48.4.2" to ("hr" to listOf("azv", "aw0", "bkq", "cvm")),
+)
+
+internal fun replaceAttrReferences(xml: Document, attrName: String, replacement: String) {
+    val fullRef = "?attr/$attrName"
+    val shortRef = "?$attrName"
+    fun visit(node: org.w3c.dom.Node) {
+        val attrs = node.attributes
+        if (attrs != null) {
+            for (i in 0 until attrs.length) {
+                val attr = attrs.item(i)
+                val value = attr.nodeValue.trim()
+                if (value == fullRef || value == shortRef) {
+                    attr.nodeValue = replacement
+                }
+            }
+        }
+        val children = node.childNodes
+        for (i in 0 until children.length) {
+            visit(children.item(i))
+        }
+    }
+    xml.documentElement?.let(::visit)
+}
 
 internal fun isLightAccent(target: String): Boolean {
     val rgb = literalRgb(target) ?: return false
