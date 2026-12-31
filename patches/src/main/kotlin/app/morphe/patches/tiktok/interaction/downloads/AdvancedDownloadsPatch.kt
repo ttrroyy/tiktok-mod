@@ -440,12 +440,13 @@ val advancedDownloadsPatch = bytecodePatch(
         val avatarHandlers = listOf(
             OwnProfileAvatarLongPressFingerprint,
             OtherProfileAvatarLongPressFingerprint,
-        ).map { it.method }
-        val firstAvatarHandler = avatarHandlers.firstOrNull()
-            ?: throw PatchException("Advanced downloads: no profile avatar hold handler resolved.")
+        ).mapNotNull { it.methodOrNull }
         // One fingerprint is the other's strings plus two, so a build that blurred the two apart
         // would have them both land here and one gesture would go unhooked with nothing said.
-        if (avatarHandlers.distinctBy { "${it.definingClass}->${it.name}" }.size != avatarHandlers.size) {
+        if (avatarHandlers.size > 1 &&
+            avatarHandlers.distinctBy { "${it.definingClass}->${it.name}" }.size != avatarHandlers.size
+        ) {
+            val firstAvatarHandler = avatarHandlers.first()
             throw PatchException(
                 "Advanced downloads: both profile avatar handlers resolved to " +
                     "${firstAvatarHandler.definingClass}->${firstAvatarHandler.name}.",

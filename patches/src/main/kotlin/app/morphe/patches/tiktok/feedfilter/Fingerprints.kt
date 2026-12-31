@@ -294,7 +294,7 @@ internal object ColdStartGoldenCacheFingerprint : Fingerprint(
     returnType = "Z",
     parameters = emptyList(),
     strings = listOf("processGoldenVideoHitCache hitCache , time cost "),
-    custom = { method, _ -> method.countColdStartFeedItemListStores() in 1..4 },
+    custom = { method, _ -> method.countColdStartFeedItemListStores() in 1..6 },
 )
 
 /** The call descriptor of a cold-start cache method, as an invoke site names it. */
