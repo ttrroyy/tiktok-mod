@@ -74,6 +74,9 @@ jobs:
             --tests '*ModSettingsLayoutTest' \
             --tests '*SingleShareSheetTest' \
             --tests '*SimRegionFilterTest' \
+            --tests '*PasskeySignInTest' \
+            --tests '*RegionSpoofTest.signInAndCaptchaRestoreRealSimFieldsToPreventGeoMismatch' \
+            --tests '*RegionSpoofTest.aForYouRequestCarriesThePhonesOwnSimWhereTheFieldsHeldThePreset' \
             --no-daemon --dependency-verification=lenient
 
       - name: Build patch bundle

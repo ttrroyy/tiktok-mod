@@ -185,7 +185,7 @@ public final class ModSettingsPages {
         heading("Privacy");
         take(new PrivacyPreferenceCategory(context, scratch()), "Ghost mode", "Hide online status", "Clean up shared links",
                 "Stop analytics and tracking", "Hide a VPN connection", "Block the advertising ID");
-        take(new ExtensionPreferenceCategory(context, scratch()), "Keep the language picked in TikTok", "Skip the splash ad");
+        take(new ExtensionPreferenceCategory(context, scratch()), "Sign in without a passkey", "Keep the language picked in TikTok", "Skip the splash ad");
         heading("Comments");
         take(new CommentsPreferenceCategory(context, scratch()), "Lift text length limits");
         heading("Streak");

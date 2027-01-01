@@ -205,6 +205,29 @@ public class RegionSpoofTest {
         assertEquals("a feed request's copies were replaced", "Asia/Tokyo", feed.get("timezone_name"));
     }
 
+    @Test public void signInAndCaptchaRestoreRealSimFieldsToPreventGeoMismatch() {
+        Settings.SIM_SPOOF.save(true);
+        Settings.REGION_REQUEST_SPOOF.save(true);
+        phoneSim("ru", "", "25001", "MTS");
+        for (String path : new String[]{"/passport/user/login/", "/captcha/verify", "/captcha/get"}) {
+            assertTrue(path, RegionSpoof.isSignIn(path));
+            Map<String, String> params = simParams();
+            withSystem(new Locale("ru", "RU"), "Europe/Moscow", () -> {
+                RegionSpoof.requestPath(path);
+                RegionSpoof.requestParams(params);
+                RegionSpoof.requestDone();
+            });
+            assertEquals(path + " carrier_region", "RU", params.get("carrier_region"));
+            assertEquals(path + " region", "RU", params.get("region"));
+            assertEquals(path + " op_region", "ru", params.get("op_region"));
+            assertEquals(path + " sim_region", "ru", params.get("sim_region"));
+            assertEquals(path + " mcc_mnc", "25001", params.get("mcc_mnc"));
+            assertEquals(path + " carrier", "MTS", params.get("carrier"));
+            assertEquals(path + " sys_region", "RU", params.get("sys_region"));
+            assertEquals(path + " timezone_name", "Europe/Moscow", params.get("timezone_name"));
+        }
+    }
+
     @Test public void aSignInOnlyPutsBackTheStartUpCopiesTikTokPutInTheMap() {
         Settings.REGION_REQUEST_SPOOF.save(true);
         withSystem(Locale.GERMANY, "Europe/Paris", () -> {

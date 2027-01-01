@@ -71,11 +71,12 @@ public class PasskeySignInTest {
     }
 
     @Test public void theSwitchStartsOffAndOnlyItHidesPasskeys() {
-        assertEquals(Boolean.FALSE, Settings.SKIP_PASSKEY_SIGN_IN.defaultValue);
+        assertEquals(Boolean.TRUE, Settings.SKIP_PASSKEY_SIGN_IN.defaultValue);
         assertEquals(PasskeySignIn.SWITCH_KEY, Settings.SKIP_PASSKEY_SIGN_IN.key);
         assertFalse("each sign-in screen asks again, so no restart", Settings.SKIP_PASSKEY_SIGN_IN.rebootApp);
 
         SettingsStatus.passkeySignInEnabled = true;
+        Settings.SKIP_PASSKEY_SIGN_IN.save(false);
         assertFalse("off, TikTok's check runs as it ships", PasskeySignIn.hidePasskeys());
 
         Settings.SKIP_PASSKEY_SIGN_IN.save(true);

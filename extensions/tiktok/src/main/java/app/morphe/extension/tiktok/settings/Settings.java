@@ -1119,9 +1119,9 @@ public class Settings extends BaseSettings {
     // The store those installer reads name, by package. A restart for the same reason (#112).
     public static final StringSetting STORE_IDENTITY_INSTALLER =
             new StringSetting("store_identity_installer", "com.android.vending", true);
-    // Skip passkey sign-in (#102), in the default selection with this off. Read each time a
-    // sign-in screen asks whether this phone can use passkeys, so no restart.
-    public static final BooleanSetting SKIP_PASSKEY_SIGN_IN = new BooleanSetting("skip_passkey_sign_in", FALSE);
+    // Skip passkey sign-in (#102). Default on because password managers refuse to hand a passkey
+    // to a re-signed APK, causing sign-in to stall or retry.
+    public static final BooleanSetting SKIP_PASSKEY_SIGN_IN = new BooleanSetting("skip_passkey_sign_in", TRUE);
     // Keep the app language (#61), in the default selection with this off. TikTok's reset runs
     // once early in each start, so a change counts from the next one, with no restart asked for.
     public static final BooleanSetting KEEP_APP_LANGUAGE = new BooleanSetting("keep_app_language", FALSE);
@@ -1380,22 +1380,27 @@ public class Settings extends BaseSettings {
     }
 
     public static void upgradeModDefaults() {
-        if (Settings.MOD_MENU_REVISION.savedValue() >= 5) return;
+        if (Settings.MOD_MENU_REVISION.savedValue() >= 6) return;
+        Settings.SKIP_PASSKEY_SIGN_IN.save(true);
+        if (Settings.MOD_MENU_REVISION.savedValue() >= 5) {
+            Settings.MOD_MENU_REVISION.save(6);
+            return;
+        }
         Settings.SIM_SPOOF_FEED_REAL.save(true);
         Settings.FORCE_SIM_REGION.save(false);
         if (Settings.MOD_MENU_REVISION.savedValue() >= 4) {
-            Settings.MOD_MENU_REVISION.save(5);
+            Settings.MOD_MENU_REVISION.save(6);
             return;
         }
         Settings.UNCAP_REFRESH_RATE.save(true);
         if (Settings.MOD_MENU_REVISION.savedValue() >= 3) {
-            Settings.MOD_MENU_REVISION.save(5);
+            Settings.MOD_MENU_REVISION.save(6);
             return;
         }
         Settings.DOWNLOAD_PROGRESS.save(false);
         Settings.DOWNLOAD_VIDEO_QUALITY.save("auto");
         if (Settings.MOD_MENU_REVISION.savedValue() >= 2) {
-            Settings.MOD_MENU_REVISION.save(5);
+            Settings.MOD_MENU_REVISION.save(6);
             return;
         }
         if (app.morphe.extension.shared.settings.BaseSettings.PAUSED.savedValue()) {
@@ -1415,7 +1420,7 @@ public class Settings extends BaseSettings {
         Settings.SEE_THROUGH_STATUS_BAR.save(false);
         Settings.SWIPE_LEVELS.save(false);
         Settings.FADE_CONTROLS_OPACITY.save(100);
-        Settings.MOD_MENU_REVISION.save(5);
+        Settings.MOD_MENU_REVISION.save(6);
     }
 
     /** A Normal-weight captions switch left on becomes Caption boldness's Normal, once. */
