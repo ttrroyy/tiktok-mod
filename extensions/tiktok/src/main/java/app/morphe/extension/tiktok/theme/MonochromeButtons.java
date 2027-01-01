@@ -7,6 +7,7 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.DrawableContainer;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.LayerDrawable;
@@ -20,17 +21,44 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 /**
- * Runtime safety net for monochrome white accent builds:
- * - Converts any remaining TikTok brand-red TuxButton fill to pure white.
+ * High-performance runtime normalizer for monochrome white accent builds:
+ * - Converts any remaining TikTok brand-red TuxButton fill to white (all states, incl. pressed).
  * - On light backgrounds, adds a crisp thin black border to white buttons so they stay visible.
- * - Ensures text and icon tint on white buttons are crisp black (never invisible white-on-white).
+ * - Forces a solid black ColorStateList (normal + pressed + focused + disabled) so button text
+ *   never disappears while pressed.
+ * - Uses strict caching (zero reflection/allocation on steady-state scrolls) for smooth 120 Hz.
  */
 @SuppressWarnings("unused")
 public final class MonochromeButtons {
     private static final ThreadLocal<Boolean> IN_HOOK = new ThreadLocal<>();
+    private static final ThreadLocal<float[]> HSV_BUF = new ThreadLocal<float[]>() {
+        @Override protected float[] initialValue() { return new float[3]; }
+    };
+
     private static final int ATTACH_TAG = 0x7f0a0000 ^ 0x54544d42;
+    private static final int STATE_TAG = 0x7f0a0000 ^ 0x54544d53;
+
+    private static final ColorStateList BLACK_TEXT_CSL = new ColorStateList(
+            new int[][]{
+                    new int[]{-android.R.attr.state_enabled},
+                    new int[]{android.R.attr.state_pressed},
+                    new int[]{android.R.attr.state_focused},
+                    new int[0],
+            },
+            new int[]{
+                    0x88000000,
+                    Color.BLACK,
+                    Color.BLACK,
+                    Color.BLACK,
+            }
+    );
+    private static final int PRESSED_WHITE_FILL = 0xFFEDEDED;
+
+    private static volatile int cachedStrokePx;
     private static volatile Field gradientFillField;
     private static volatile boolean fillFieldLookedUp;
+    private static volatile Method iconTintMethod;
+    private static volatile boolean iconTintLookedUp;
 
     private MonochromeButtons() {}
 
@@ -40,22 +68,36 @@ public final class MonochromeButtons {
         if (button.getParent() == null) {
             scheduleOnAttach(button);
         }
+        Drawable bg = button.getBackground();
+        if (bg == null) return;
+        boolean lightScreen = isOnLightSurface(button);
+        int token = (System.identityHashCode(bg) << 1) | (lightScreen ? 1 : 0);
+        Object prev = button.getTag(STATE_TAG);
+        if (prev instanceof Integer && (Integer) prev == token) {
+            return;
+        }
         IN_HOOK.set(Boolean.TRUE);
         try {
-            Drawable bg = button.getBackground();
-            if (bg == null) return;
-            boolean lightScreen = isOnLightSurface(button);
-            int strokePx = Math.max(1, Math.round(button.getResources().getDisplayMetrics().density));
-            boolean changedToWhite = normalizeDrawable(bg, lightScreen, strokePx, 0);
-            if (changedToWhite && button instanceof TextView) {
+            int strokePx = strokePx(button);
+            boolean whiteButton = normalizeDrawable(bg, lightScreen, strokePx, 0, false);
+            if (whiteButton && button instanceof TextView) {
                 ensureBlackText((TextView) button);
                 ensureBlackTuxIconTint(button);
             }
+            button.setTag(STATE_TAG, token);
         } catch (Throwable ignored) {
             // Never disrupt rendering on unexpected OEM/framework Drawable subclasses.
         } finally {
             IN_HOOK.remove();
         }
+    }
+
+    private static int strokePx(View view) {
+        int px = cachedStrokePx;
+        if (px > 0) return px;
+        px = Math.max(1, Math.round(view.getResources().getDisplayMetrics().density));
+        cachedStrokePx = px;
+        return px;
     }
 
     private static void scheduleOnAttach(View button) {
@@ -65,48 +107,96 @@ public final class MonochromeButtons {
             button.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override public void onViewAttachedToWindow(View v) {
                     v.removeOnAttachStateChangeListener(this);
-                    v.post(() -> normalize(v));
+                    v.setTag(ATTACH_TAG, null);
+                    // Clear cached token so brightness is re-evaluated with the real parent tree.
+                    v.setTag(STATE_TAG, null);
+                    normalize(v);
                 }
                 @Override public void onViewDetachedFromWindow(View v) {}
             });
         } catch (Throwable ignored) {}
     }
 
-    private static boolean normalizeDrawable(Drawable drawable, boolean lightScreen, int strokePx, int depth) {
+    private static boolean normalizeDrawable(
+            Drawable drawable,
+            boolean lightScreen,
+            int strokePx,
+            int depth,
+            boolean isPressed
+    ) {
         if (drawable == null || depth > 5) return false;
         if (drawable instanceof GradientDrawable) {
-            return normalizeGradient((GradientDrawable) drawable, lightScreen, strokePx);
+            return normalizeGradient((GradientDrawable) drawable, lightScreen, strokePx, isPressed);
         }
         if (drawable instanceof InsetDrawable) {
             return Build.VERSION.SDK_INT >= 19
-                    && normalizeDrawable(((InsetDrawable) drawable).getDrawable(), lightScreen, strokePx, depth + 1);
+                    && normalizeDrawable(((InsetDrawable) drawable).getDrawable(), lightScreen, strokePx, depth + 1, isPressed);
+        }
+        if (drawable instanceof StateListDrawable) {
+            return normalizeStateList((StateListDrawable) drawable, lightScreen, strokePx, depth + 1);
         }
         if (drawable instanceof LayerDrawable) {
             LayerDrawable layer = (LayerDrawable) drawable;
             boolean changed = false;
-            for (int i = 0; i < layer.getNumberOfLayers(); i++) {
-                changed |= normalizeDrawable(layer.getDrawable(i), lightScreen, strokePx, depth + 1);
+            int count = layer.getNumberOfLayers();
+            for (int i = 0; i < count; i++) {
+                changed |= normalizeDrawable(layer.getDrawable(i), lightScreen, strokePx, depth + 1, isPressed);
             }
             return changed;
         }
         if (Build.VERSION.SDK_INT >= 21 && drawable instanceof RippleDrawable) {
-            return normalizeDrawable(((RippleDrawable) drawable).getCurrent(), lightScreen, strokePx, depth + 1);
-        }
-        if (drawable instanceof StateListDrawable) {
-            return normalizeDrawable(drawable.getCurrent(), lightScreen, strokePx, depth + 1);
+            RippleDrawable ripple = (RippleDrawable) drawable;
+            boolean changed = false;
+            int count = ripple.getNumberOfLayers();
+            for (int i = 0; i < count; i++) {
+                changed |= normalizeDrawable(ripple.getDrawable(i), lightScreen, strokePx, depth + 1, isPressed);
+            }
+            if (count == 0) {
+                changed |= normalizeDrawable(ripple.getCurrent(), lightScreen, strokePx, depth + 1, isPressed);
+            }
+            return changed;
         }
         return false;
     }
 
-    private static boolean normalizeGradient(GradientDrawable gd, boolean lightScreen, int strokePx) {
+    private static boolean normalizeStateList(StateListDrawable sld, boolean lightScreen, int strokePx, int depth) {
+        boolean anyWhite = false;
+        if (Build.VERSION.SDK_INT >= 29) {
+            int count = sld.getStateCount();
+            for (int i = 0; i < count; i++) {
+                int[] stateSet = sld.getStateSet(i);
+                boolean pressed = hasAttr(stateSet, android.R.attr.state_pressed);
+                anyWhite |= normalizeDrawable(sld.getStateDrawable(i), lightScreen, strokePx, depth, pressed);
+            }
+            return anyWhite;
+        }
+        Drawable.ConstantState cs = sld.getConstantState();
+        if (cs instanceof DrawableContainer.DrawableContainerState) {
+            Drawable[] children = ((DrawableContainer.DrawableContainerState) cs).getChildren();
+            if (children != null) {
+                for (Drawable child : children) {
+                    anyWhite |= normalizeDrawable(child, lightScreen, strokePx, depth, false);
+                }
+                return anyWhite;
+            }
+        }
+        return normalizeDrawable(sld.getCurrent(), lightScreen, strokePx, depth, false);
+    }
+
+    private static boolean hasAttr(int[] stateSet, int attr) {
+        if (stateSet == null) return false;
+        for (int s : stateSet) if (s == attr) return true;
+        return false;
+    }
+
+    private static boolean normalizeGradient(GradientDrawable gd, boolean lightScreen, int strokePx, boolean isPressed) {
         Integer fill = readFillColor(gd);
         if (fill == null) return false;
         int color = fill;
-        int alpha = Color.alpha(color);
-        if (alpha < 180) return false;
+        if (Color.alpha(color) < 160) return false;
         if (isTikTokBrandRed(color)) {
             gd.mutate();
-            gd.setColor(Color.WHITE);
+            gd.setColor(isPressed ? PRESSED_WHITE_FILL : Color.WHITE);
             if (lightScreen) {
                 gd.setStroke(strokePx, Color.BLACK);
             }
@@ -115,6 +205,7 @@ public final class MonochromeButtons {
         if (isLightColor(color)) {
             if (lightScreen) {
                 gd.mutate();
+                if (isPressed) gd.setColor(PRESSED_WHITE_FILL);
                 gd.setStroke(strokePx, Color.BLACK);
             }
             return true;
@@ -150,16 +241,29 @@ public final class MonochromeButtons {
     }
 
     private static void ensureBlackText(TextView view) {
-        int current = view.getCurrentTextColor();
-        // Force black if text is light/white or still brand-red on a white button.
-        if (isLightColor(current) || isTikTokBrandRed(current) || Color.alpha(current) < 160) {
-            view.setTextColor(Color.BLACK);
+        // Apply a solid black ColorStateList covering normal, pressed and focused states so
+        // pressed text never flashes white-on-white.
+        ColorStateList existing = view.getTextColors();
+        if (existing == BLACK_TEXT_CSL) return;
+        int normal = view.getCurrentTextColor();
+        int pressed = existing == null ? normal : existing.getColorForState(
+                new int[]{android.R.attr.state_pressed, android.R.attr.state_enabled}, normal);
+        if (isLightColor(normal) || isTikTokBrandRed(normal) || Color.alpha(normal) < 160
+                || isLightColor(pressed) || isTikTokBrandRed(pressed) || Color.alpha(pressed) < 160) {
+            view.setTextColor(BLACK_TEXT_CSL);
         }
     }
 
     private static void ensureBlackTuxIconTint(View button) {
+        if (!iconTintLookedUp) {
+            iconTintLookedUp = true;
+            try {
+                iconTintMethod = button.getClass().getMethod("setIconTintColor", int.class);
+            } catch (Throwable ignored) {}
+        }
+        Method m = iconTintMethod;
+        if (m == null) return;
         try {
-            Method m = button.getClass().getMethod("setIconTintColor", int.class);
             m.invoke(button, Color.BLACK);
         } catch (Throwable ignored) {}
     }
@@ -167,44 +271,39 @@ public final class MonochromeButtons {
     private static boolean isOnLightSurface(View view) {
         ViewParent parent = view.getParent();
         int hops = 0;
-        while (parent instanceof View && hops < 12) {
-            View p = (View) parent;
-            Drawable bg = p.getBackground();
+        while (parent instanceof View && hops < 6) {
+            Drawable bg = ((View) parent).getBackground();
             if (bg instanceof ColorDrawable) {
                 int c = ((ColorDrawable) bg).getColor();
-                if (Color.alpha(c) >= 200) {
-                    return isLightColor(c);
-                }
+                if (Color.alpha(c) >= 200) return isLightColor(c);
             }
-            parent = p.getParent();
+            parent = parent.getParent();
             hops++;
         }
         Context ctx = view.getContext();
         if (ctx != null) {
-            int uiMode = ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-            return uiMode != Configuration.UI_MODE_NIGHT_YES;
+            return (ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                    != Configuration.UI_MODE_NIGHT_YES;
         }
         return false;
     }
 
     static boolean isLightColor(int argb) {
-        double r = Color.red(argb) / 255.0;
-        double g = Color.green(argb) / 255.0;
-        double b = Color.blue(argb) / 255.0;
-        double luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        return luma >= 0.78;
+        int r = Color.red(argb);
+        int g = Color.green(argb);
+        int b = Color.blue(argb);
+        // Fast integer luma approximation (2126*R + 7152*G + 722*B) / 2550000 >= 0.78 -> >= 1989000
+        return (2126 * r + 7152 * g + 722 * b) >= 1989000;
     }
 
     static boolean isTikTokBrandRed(int argb) {
         int r = Color.red(argb);
         int g = Color.green(argb);
         int b = Color.blue(argb);
-        float[] hsv = new float[3];
+        if (r < 160 || g > 120 || b > 140) return false;
+        float[] hsv = HSV_BUF.get();
         Color.RGBToHSV(r, g, b, hsv);
         float h = hsv[0];
-        float s = hsv[1];
-        float v = hsv[2];
-        // TikTok brand red/pink: #FE2C55 / #F1204A / #FF3B5C / #FF0050 / #EE1D52
-        return s >= 0.55f && v >= 0.60f && (h >= 332f || h <= 8f);
+        return hsv[1] >= 0.55f && hsv[2] >= 0.60f && (h >= 332f || h <= 8f);
     }
 }

@@ -197,6 +197,20 @@ val accentColorPatch = resourcePatch(
                         }
                     }
                 }
+                // Remap text input cursor drawable(s) from UIShapePrimary (?attr/a42, which is
+                // white on both themes) to UITextPrimary (?attr/a5u: black on light, white on dark).
+                val cursorRemap = CURSOR_DRAWABLE_REMAP[packageMetadata.versionName]
+                if (cursorRemap != null) {
+                    val (cursorNames, fromAttr, toAttr) = cursorRemap
+                    decode(*cursorNames.map { "res/drawable*/$it.xml" }.toTypedArray())
+                    for (name in cursorNames) {
+                        for (file in drawables.map { it.resolve("$name.xml") }.filter { it.isFile }) {
+                            document(file.relativeTo(get(".")).invariantSeparatorsPath).use { xml ->
+                                replaceAttrReferences(xml, fromAttr, "?attr/$toAttr")
+                            }
+                        }
+                    }
+                }
                 // Preserve adaptive launcher icon foreground XMLs so CustomLauncherIconPatch can
                 // map original cyan/red slivers into true layered monochrome gray shades.
                 decode("res/mipmap*/*.xml")
@@ -288,6 +302,14 @@ internal val ON_PRIMARY_TEXT_TOKENS: Map<String, Set<String>> = linkedMapOf(
  */
 internal val LIGHT_THEME_TEXT_PRIMARY_TOKENS: Map<String, Set<String>> = linkedMapOf(
     "48.4.2" to setOf("b1i", "b1j"),
+)
+
+/**
+ * Text input cursor drawables mapped from UIShapePrimary (white on both themes) to UITextPrimary
+ * (black on light screens, white on dark screens) so the cursor never blends into the background.
+ */
+internal val CURSOR_DRAWABLE_REMAP: Map<String, Triple<List<String>, String, String>> = linkedMapOf(
+    "48.4.2" to Triple(listOf("bo0"), "a42", "a5u"),
 )
 
 /**
