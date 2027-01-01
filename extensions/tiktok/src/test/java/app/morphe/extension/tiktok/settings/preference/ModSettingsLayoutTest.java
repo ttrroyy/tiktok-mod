@@ -69,10 +69,10 @@ public class ModSettingsLayoutTest {
         Settings.DOWNLOAD_VIDEO_QUALITY.save("1080p");
         Settings.upgradeModDefaults();
         assertTrue(Settings.UNCAP_REFRESH_RATE.savedValue());
-        assertTrue(Settings.SIM_SPOOF_FEED_REAL.savedValue());
+        assertFalse(Settings.SIM_SPOOF_FEED_REAL.savedValue());
         assertTrue(Settings.SKIP_PASSKEY_SIGN_IN.savedValue());
         assertFalse(Settings.FORCE_SIM_REGION.savedValue());
-        assertEquals(6, (int) Settings.MOD_MENU_REVISION.savedValue());
+        assertEquals(7, (int) Settings.MOD_MENU_REVISION.savedValue());
         assertFalse(Settings.SIM_SPOOF.savedValue());
         assertTrue(Settings.DOWNLOAD_PROGRESS.savedValue());
         assertEquals("1080p", Settings.DOWNLOAD_VIDEO_QUALITY.savedValue());

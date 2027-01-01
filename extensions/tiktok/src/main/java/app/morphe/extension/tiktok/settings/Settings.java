@@ -1304,9 +1304,10 @@ public class Settings extends BaseSettings {
     public static final StringSetting SIM_SPOOF_ISO = new StringSetting("simspoof_iso", "us");
     public static final StringSetting SIMSPOOF_MCCMNC = new StringSetting("simspoof_mccmnc", "310260");
     public static final StringSetting SIMSPOOF_OP_NAME = new StringSetting("simspoof_op_name", "T-Mobile");
-    // Read by the region patch's request hooks as each For You request is built, so no restart.
+    // Off by default so the phone's real SIM is never leaked on For You requests (which can also
+    // lock the feed into a restricted/offline state when opened without VPN).
     public static final BooleanSetting SIM_SPOOF_FEED_REAL =
-            new BooleanSetting("simspoof_feed_real", TRUE, false, Setting.parent(SIM_SPOOF));
+            new BooleanSetting("simspoof_feed_real", FALSE, false, Setting.parent(SIM_SPOOF));
     // Client-side preferred hashtags for For You recommendations (keeps chosen tags at roughly 80-90%).
     public static final BooleanSetting PREFERRED_HASHTAGS_ENABLED =
             new BooleanSetting("preferred_hashtags_enabled", FALSE, false);
@@ -1380,27 +1381,31 @@ public class Settings extends BaseSettings {
     }
 
     public static void upgradeModDefaults() {
-        if (Settings.MOD_MENU_REVISION.savedValue() >= 6) return;
-        Settings.SKIP_PASSKEY_SIGN_IN.save(true);
-        if (Settings.MOD_MENU_REVISION.savedValue() >= 5) {
-            Settings.MOD_MENU_REVISION.save(6);
+        if (Settings.MOD_MENU_REVISION.savedValue() >= 7) return;
+        Settings.SIM_SPOOF_FEED_REAL.save(false);
+        if (Settings.MOD_MENU_REVISION.savedValue() >= 6) {
+            Settings.MOD_MENU_REVISION.save(7);
             return;
         }
-        Settings.SIM_SPOOF_FEED_REAL.save(true);
+        Settings.SKIP_PASSKEY_SIGN_IN.save(true);
+        if (Settings.MOD_MENU_REVISION.savedValue() >= 5) {
+            Settings.MOD_MENU_REVISION.save(7);
+            return;
+        }
         Settings.FORCE_SIM_REGION.save(false);
         if (Settings.MOD_MENU_REVISION.savedValue() >= 4) {
-            Settings.MOD_MENU_REVISION.save(6);
+            Settings.MOD_MENU_REVISION.save(7);
             return;
         }
         Settings.UNCAP_REFRESH_RATE.save(true);
         if (Settings.MOD_MENU_REVISION.savedValue() >= 3) {
-            Settings.MOD_MENU_REVISION.save(6);
+            Settings.MOD_MENU_REVISION.save(7);
             return;
         }
         Settings.DOWNLOAD_PROGRESS.save(false);
         Settings.DOWNLOAD_VIDEO_QUALITY.save("auto");
         if (Settings.MOD_MENU_REVISION.savedValue() >= 2) {
-            Settings.MOD_MENU_REVISION.save(6);
+            Settings.MOD_MENU_REVISION.save(7);
             return;
         }
         if (app.morphe.extension.shared.settings.BaseSettings.PAUSED.savedValue()) {
@@ -1411,7 +1416,7 @@ public class Settings extends BaseSettings {
         Settings.REGION_SPOOF.save(true);
         Settings.REGION_REQUEST_SPOOF.save(true);
         Settings.REGION_STORE_SPOOF.save(false);
-        Settings.SIM_SPOOF_FEED_REAL.save(true);
+        Settings.SIM_SPOOF_FEED_REAL.save(false);
         Settings.SEE_THROUGH_BOTTOM_BAR.save(false);
         Settings.FLOATING_BOTTOM_BAR.save(false);
         Settings.LIQUID_GLASS_BOTTOM_BAR.save(false);
@@ -1420,7 +1425,7 @@ public class Settings extends BaseSettings {
         Settings.SEE_THROUGH_STATUS_BAR.save(false);
         Settings.SWIPE_LEVELS.save(false);
         Settings.FADE_CONTROLS_OPACITY.save(100);
-        Settings.MOD_MENU_REVISION.save(6);
+        Settings.MOD_MENU_REVISION.save(7);
     }
 
     /** A Normal-weight captions switch left on becomes Caption boldness's Normal, once. */
