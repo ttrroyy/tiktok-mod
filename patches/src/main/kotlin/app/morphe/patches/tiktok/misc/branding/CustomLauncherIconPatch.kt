@@ -420,7 +420,14 @@ internal fun restyleAdaptiveIcon(icon: Document, layers: IconLayers, style: Icon
     }
     style.glyph?.let { color ->
         val layer = root.layer("foreground") ?: throw PatchException("Custom launcher icon: the icon has no foreground layer.")
-        layer.drawInline(glyphVector(icon, layers.foreground, color))
+        val darkBackground = style == IconStyle.WHITE_ON_BLACK
+        layer.drawInline(
+            if (style == IconStyle.WHITE_ON_BLACK || style == IconStyle.BLACK_ON_WHITE) {
+                layeredMonochromeVector(icon, layers.foreground, darkBackground)
+            } else {
+                glyphVector(icon, layers.foreground, color)
+            },
+        )
     }
     if (root.layer(MONOCHROME) != null) return false
     val monochrome = icon.createElement(MONOCHROME)
@@ -449,6 +456,49 @@ internal fun glyphVector(target: Document, vector: Element, color: String): Elem
     }
     paths.forEach { it.setAttribute(FILL_COLOR, color) }
     return copy
+}
+
+/**
+ * Keeps all layers of TikTok's note (center glyph + offset cyan/red slivers) mapped to distinct
+ * monochrome grays so the icon retains subtle 3D depth and shimmer instead of looking flat.
+ */
+internal fun layeredMonochromeVector(target: Document, vector: Element, darkBackground: Boolean): Element {
+    val copy = copyInto(target, vector) { true }
+    val paths = copy.getElementsByTagName("path").elements()
+    if (paths.isEmpty()) {
+        throw PatchException("Custom launcher icon: the icon's foreground has no note to draw. Nothing was changed.")
+    }
+    if (paths.none { isGlyphFill(it.getAttribute(FILL_COLOR)) }) {
+        throw PatchException("Custom launcher icon: the icon's foreground has no white note to draw. Nothing was changed.")
+    }
+    paths.forEach { path ->
+        val raw = path.getAttribute(FILL_COLOR).trim()
+        path.setAttribute(FILL_COLOR, monochromeShade(raw, darkBackground))
+    }
+    return copy
+}
+
+private fun monochromeShade(color: String, darkBackground: Boolean): String {
+    if (isGlyphFill(color)) return if (darkBackground) "#ffffffff" else "#ff000000"
+    val hex = color.removePrefix("#")
+    if (hex.length != 6 && hex.length != 8) return if (darkBackground) "#ffc8c8c8" else "#ff5c5c5c"
+    val alpha = if (hex.length == 8) hex.substring(0, 2).lowercase() else "ff"
+    val rgb = hex.takeLast(6).toIntOrNull(16) ?: return if (darkBackground) "#ffc8c8c8" else "#ff5c5c5c"
+    val r = (rgb shr 16) and 0xff
+    val g = (rgb shr 8) and 0xff
+    val b = rgb and 0xff
+    val gray = when {
+        // Cyan/teal offset sliver: brighter silver, slightly darker than pure white.
+        g >= r + 30 && b >= r + 30 -> if (darkBackground) 0xc8 else 0x4d
+        // Red/pink offset sliver: slightly deeper gray for subtle 3D layered depth.
+        r >= g + 30 && r >= b + 30 -> if (darkBackground) 0x92 else 0x7d
+        else -> {
+            val luma = (0.299 * r + 0.587 * g + 0.114 * b).toInt()
+            if (darkBackground) luma.coerceIn(0x8c, 0xdc) else (255 - luma).coerceIn(0x40, 0x88)
+        }
+    }
+    val hh = gray.toString(16).padStart(2, '0')
+    return "#$alpha$hh$hh$hh"
 }
 
 private fun isGlyphFill(color: String): Boolean = color.lowercase() in setOf(GLYPH_FILL, "#ffffff", "#fff")

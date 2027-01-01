@@ -2134,6 +2134,10 @@ public final class FeedItemsFilter {
             if (builder.length() > 0) builder.append('|');
             builder.append(hashtags);
         }
+        if (activeContentFilters.contains(SIM_REGION_FILTER)) {
+            if (builder.length() > 0) builder.append('|');
+            builder.append("SimRegion:").append(String.valueOf(Settings.SIM_SPOOF_ISO.get()).trim());
+        }
         return builder.toString();
     }
 

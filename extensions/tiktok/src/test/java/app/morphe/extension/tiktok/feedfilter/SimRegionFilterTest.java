@@ -28,9 +28,13 @@ public class SimRegionFilterTest {
         public java.util.List getBanners() { return null; }
         public void setBanners(java.util.List banners) { }
         public String getShareUrl() { return null; }
+        public String getDesc() { return desc; }
+        private String desc = "";
+        Video withDesc(String text) { this.desc = text; return this; }
     }
     @Before public void setup() {
         Settings.SIM_SPOOF.save(true); Settings.SIM_SPOOF_ISO.save("ua"); Settings.FORCE_SIM_REGION.save(true);
+        Settings.PREFERRED_HASHTAGS_ENABLED.save(false); Settings.PREFERRED_HASHTAGS.save("");
     }
     @Test public void matchesTheChosenSimCountryAndRejectsMissingOrDifferentCountries() {
         SimRegionFilter filter = new SimRegionFilter();
@@ -51,5 +55,30 @@ public class SimRegionFilterTest {
         batch = new FeedItemList(); batch.items = new ArrayList<>(List.of(new Video("US"), local));
         FeedItemsFilter.filter(batch);
         assertEquals(List.of(local), batch.items);
+    }
+    @Test public void preferredHashtagsWorkStrictlyInsideTheForcedRegion() {
+        Settings.PREFERRED_HASHTAGS_ENABLED.save(true);
+        Settings.PREFERRED_HASHTAGS.save("#cars");
+        Settings.PREFERRED_HASHTAGS_SHARE.save(100);
+        Video foreignMatch = new Video("US").withDesc("#cars");
+        Video localMatch = new Video("UA").withDesc("#cars");
+        Video localOther = new Video("UA").withDesc("#food");
+        FeedItemList batch = new FeedItemList();
+        batch.items = new ArrayList<>(List.of(foreignMatch, localOther, localMatch));
+        FeedItemsFilter.filter(batch);
+        assertEquals(List.of(localMatch), batch.items);
+    }
+    @Test public void regionSpoofKeepsSimSpoofedOnLoginAndHonorsForceSimRegion() {
+        Settings.REGION_SPOOF.save(true);
+        Settings.REGION_REQUEST_SPOOF.save(true);
+        Settings.SIM_SPOOF_FEED_REAL.save(true);
+        Settings.FORCE_SIM_REGION.save(true);
+        app.morphe.extension.tiktok.spoof.region.RegionSpoof.requestPath("/aweme/v1/feed/");
+        assertEquals("UA", app.morphe.extension.tiktok.spoof.region.RegionSpoof.country("ZZ").toUpperCase(java.util.Locale.ROOT));
+        app.morphe.extension.tiktok.spoof.region.RegionSpoof.requestDone();
+        Settings.FORCE_SIM_REGION.save(false);
+        app.morphe.extension.tiktok.spoof.region.RegionSpoof.requestPath("/aweme/v1/feed/");
+        assertEquals("ZZ", app.morphe.extension.tiktok.spoof.region.RegionSpoof.country("ZZ"));
+        app.morphe.extension.tiktok.spoof.region.RegionSpoof.requestDone();
     }
 }

@@ -145,7 +145,6 @@ public final class RegionSpoof {
     private static final long SIGN_IN_FILL = 1;
     private static final long FEED_FILL = 2;
     private static final String SIGN_IN_PATH = "passport/";
-    private static final String CAPTCHA_PATH = "captcha/";
     private static final String FEED_PATH_START = "aweme/v";
     private static final String FEED_PATH_END = "/feed/";
     /**
@@ -205,7 +204,8 @@ public final class RegionSpoof {
     /** The kind of fill a request's path asks for, with the switch it needs on. Zero for none. */
     private static long fillOf(@Nullable String path) {
         if (isSignIn(path)) return Settings.REGION_REQUEST_SPOOF.get() ? SIGN_IN_FILL : 0;
-        if (isForYouFeed(path) && Settings.SIM_SPOOF.get() && Settings.SIM_SPOOF_FEED_REAL.get()) {
+        if (isForYouFeed(path) && Settings.SIM_SPOOF.get() && Settings.SIM_SPOOF_FEED_REAL.get()
+                && !Settings.FORCE_SIM_REGION.get()) {
             return FEED_FILL;
         }
         return 0;
@@ -238,13 +238,12 @@ public final class RegionSpoof {
         marked.decrementAndGet();
     }
 
-    /** TikTok's sign-in, sign-up, account verification and CAPTCHA endpoints sit under /passport/ and /captcha/. */
+    /** TikTok's sign-in, sign-up and account verification endpoints all sit under /passport/. */
     static boolean isSignIn(@Nullable String path) {
         if (path == null) return false;
         int start = 0;
         while (start < path.length() && path.charAt(start) == '/') start++;
-        return start > 0 && (path.regionMatches(start, SIGN_IN_PATH, 0, SIGN_IN_PATH.length())
-                || path.regionMatches(start, CAPTCHA_PATH, 0, CAPTCHA_PATH.length()));
+        return start > 0 && path.regionMatches(start, SIGN_IN_PATH, 0, SIGN_IN_PATH.length());
     }
 
     /**
@@ -328,14 +327,14 @@ public final class RegionSpoof {
             if (params == null || Utils.getContext() == null) return;
             long fill = markedFill();
             if (fill == FEED_FILL) {
-                realSimFields(params, false);
+                realSimFields(params);
                 return;
             }
             if (!Settings.REGION_REQUEST_SPOOF.get()) return;
             if (fill == SIGN_IN_FILL) {
-                // A sign-in or CAPTCHA goes out with the real SIM and live start-up fields so
-                // Passport does not see conflicting region signals (e.g. real timezone + spoofed US SIM).
-                List<String> live = realSimFields(params, true);
+                // A sign-in goes out with the fields TikTok set, so the account sees the real
+                // region, and the copies it made at start-up are put back to what they are now.
+                List<String> live = liveStartUpFields(params);
                 String preset = presetCountry();
                 if (!preset.isEmpty()) report(params, preset, null, live);
                 return;
@@ -376,42 +375,37 @@ public final class RegionSpoof {
     static final String SIM_OPERATOR_NAME_FIELD = "carrier";
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private static List<String> realSimFields(Map params, boolean signIn) {
+    private static void realSimFields(Map params) {
+        TelephonyManager phone = (TelephonyManager) Utils.getContext().getSystemService(Context.TELEPHONY_SERVICE);
         List<String> set = new ArrayList<>();
-        if (Settings.SIM_SPOOF.get()) {
-            TelephonyManager phone = (TelephonyManager) Utils.getContext().getSystemService(Context.TELEPHONY_SERVICE);
-            if (phone != null) {
-                String preset = Settings.SIM_SPOOF_ISO.get();
-                String country = firstOf(phone.getSimCountryIso(), phone.getNetworkCountryIso());
-                if (preset != null && !country.isEmpty()) {
-                    for (String field : SIM_COUNTRY_FIELDS) {
-                        Object value = params.get(field);
-                        if (!(value instanceof String) || !((String) value).equalsIgnoreCase(preset.trim())) continue;
-                        String text = (String) value;
-                        params.put(field, text.equals(text.toUpperCase(Locale.ROOT))
-                                ? country.toUpperCase(Locale.ROOT) : country.toLowerCase(Locale.ROOT));
-                        set.add(field);
-                    }
+        if (phone != null) {
+            String preset = Settings.SIM_SPOOF_ISO.get();
+            String country = firstOf(phone.getSimCountryIso(), phone.getNetworkCountryIso());
+            if (preset != null && !country.isEmpty()) {
+                for (String field : SIM_COUNTRY_FIELDS) {
+                    Object value = params.get(field);
+                    if (!(value instanceof String) || !((String) value).equalsIgnoreCase(preset.trim())) continue;
+                    String text = (String) value;
+                    params.put(field, text.equals(text.toUpperCase(Locale.ROOT))
+                            ? country.toUpperCase(Locale.ROOT) : country.toLowerCase(Locale.ROOT));
+                    set.add(field);
                 }
-                putReal(params, SIM_OPERATOR_FIELD, Settings.SIMSPOOF_MCCMNC.get(),
-                        firstOf(phone.getNetworkOperator(), phone.getSimOperator()), set);
-                putReal(params, SIM_OPERATOR_NAME_FIELD, Settings.SIMSPOOF_OP_NAME.get(),
-                        firstOf(phone.getNetworkOperatorName(), phone.getSimOperatorName()), set);
             }
+            putReal(params, SIM_OPERATOR_FIELD, Settings.SIMSPOOF_MCCMNC.get(),
+                    firstOf(phone.getNetworkOperator(), phone.getSimOperator()), set);
+            putReal(params, SIM_OPERATOR_NAME_FIELD, Settings.SIMSPOOF_OP_NAME.get(),
+                    firstOf(phone.getNetworkOperatorName(), phone.getSimOperatorName()), set);
         }
         // The start-up copies were worked out under the preset if Match locale was on as TikTok
         // started, and switching it off since doesn't change them, so they get the live answers
         // whatever it says now, as a sign-in's do.
         List<String> live = liveStartUpFields(params);
-        if (!signIn && BaseSettings.DEBUG.get()) {
-            String line = "For You request fields put back to the phone's own SIM " + set
-                    + ", start-up copies put back " + live;
-            if (!line.equals(lastRequestReport)) {
-                lastRequestReport = line;
-                Logger.printDebug(() -> line);
-            }
-        }
-        return live;
+        if (!BaseSettings.DEBUG.get()) return;
+        String line = "For You request fields put back to the phone's own SIM " + set
+                + ", start-up copies put back " + live;
+        if (line.equals(lastRequestReport)) return;
+        lastRequestReport = line;
+        Logger.printDebug(() -> line);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

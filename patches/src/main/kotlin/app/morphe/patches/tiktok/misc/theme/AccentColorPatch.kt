@@ -163,15 +163,35 @@ val accentColorPatch = resourcePatch(
                 document(badge.relativeTo(get(".")).invariantSeparatorsPath).use { setBadgeFill(it, color) }
             }
             // When using a monochrome white/light accent, also recolor TikTok's brand-red color
-            // literals in colors.xml (including notification pills/tints like `ed` and `f1`).
-            if (!wallpaper && isLightAccent(target) && colorsFile.isFile) {
-                document(colorsFile.relativeTo(get(".")).invariantSeparatorsPath).use { xml ->
-                    val entries = xml.getElementsByTagName("color")
-                    for (index in 0 until entries.length) {
-                        val entry = entries.item(index) as Element
-                        val literal = entry.textContent.trim()
-                        if (isTikTokBrandRed(literal)) {
-                            entry.textContent = accentShade(literal, target)
+            // literals in colors.xml and drawable XMLs (including notification pills, red buttons,
+            // camera/photo vectors and badges).
+            if (!wallpaper && isLightAccent(target)) {
+                if (colorsFile.isFile) {
+                    document(colorsFile.relativeTo(get(".")).invariantSeparatorsPath).use { xml ->
+                        val entries = xml.getElementsByTagName("color")
+                        for (index in 0 until entries.length) {
+                            val entry = entries.item(index) as Element
+                            val literal = entry.textContent.trim()
+                            if (isTikTokBrandRed(literal)) {
+                                entry.textContent = accentShade(literal, target)
+                            }
+                        }
+                    }
+                }
+                decode("res/drawable*/*.xml")
+                val brandRedDrawableAttrs = setOf(
+                    "android:color", "android:fillColor", "android:strokeColor",
+                    "android:startColor", "android:centerColor", "android:endColor",
+                )
+                for (dir in drawables) {
+                    val xmlFiles = dir.listFiles().orEmpty().filter { it.isFile && it.extension == "xml" }
+                    for (xmlFile in xmlFiles) {
+                        val raw = xmlFile.readText(Charsets.UTF_8)
+                        if (!raw.contains("#")) continue
+                        val parsed = try { readXml(xmlFile) } catch (_: Exception) { continue }
+                        if (!hasBrandRedAttr(parsed, brandRedDrawableAttrs)) continue
+                        document(xmlFile.relativeTo(get(".")).invariantSeparatorsPath).use { xml ->
+                            replaceBrandRedAttrs(xml, brandRedDrawableAttrs, target)
                         }
                     }
                 }
@@ -239,7 +259,8 @@ internal val ON_PRIMARY_TEXT_TOKENS: Map<String, Set<String>> = linkedMapOf(
  * and icons stay readable.
  */
 internal val ON_PRIMARY_INVERSE_LAYOUTS: Map<String, Pair<String, List<String>>> = linkedMapOf(
-    "48.4.2" to ("hr" to listOf("azv", "aw0", "bkq", "cvm")),
+    // On 48.4.2, res/b/avz.xml is layout/azv and res/b/aw0.xml is layout/azw (both inbox bubbles).
+    "48.4.2" to ("hr" to listOf("azv", "azw", "bkq", "cvm")),
 )
 
 internal fun replaceAttrReferences(xml: Document, attrName: String, replacement: String) {
@@ -276,7 +297,49 @@ internal fun isTikTokBrandRed(literal: String): Boolean {
         normalized.startsWith("#") && normalized.length == 9 -> normalized.substring(3)
         else -> return false
     }
-    return hex6 in setOf("fe2c55", "f1204a", "ff3b5c", "ff576f", "ff5767", "e10543", "e60541", "b50030")
+    return hex6 in setOf(
+        "fe2c55", "fe2c54", "ff2c55", "fd2c55", "f1204a", "ff3b5c",
+        "ff576f", "ff5767", "ff0050", "ee1d52", "e10543", "e60541", "b50030",
+    )
+}
+
+internal fun hasBrandRedAttr(xml: Document, attrNames: Set<String>): Boolean {
+    var found = false
+    fun visit(node: org.w3c.dom.Node) {
+        if (found) return
+        val attrs = node.attributes
+        if (attrs != null) {
+            for (i in 0 until attrs.length) {
+                val attr = attrs.item(i)
+                if (attr.nodeName in attrNames && isTikTokBrandRed(attr.nodeValue)) {
+                    found = true
+                    return
+                }
+            }
+        }
+        val children = node.childNodes
+        for (i in 0 until children.length) visit(children.item(i))
+    }
+    xml.documentElement?.let(::visit)
+    return found
+}
+
+internal fun replaceBrandRedAttrs(xml: Document, attrNames: Set<String>, target: String) {
+    fun visit(node: org.w3c.dom.Node) {
+        val attrs = node.attributes
+        if (attrs != null) {
+            for (i in 0 until attrs.length) {
+                val attr = attrs.item(i)
+                val value = attr.nodeValue.trim()
+                if (attr.nodeName in attrNames && isTikTokBrandRed(value)) {
+                    attr.nodeValue = accentShade(value, target)
+                }
+            }
+        }
+        val children = node.childNodes
+        for (i in 0 until children.length) visit(children.item(i))
+    }
+    xml.documentElement?.let(::visit)
 }
 
 internal fun recolorOnPrimaryItems(styles: Document, names: Set<String>, color: String) {

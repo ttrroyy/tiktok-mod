@@ -61,20 +61,22 @@ class CustomLauncherIconTest {
     }
 
     @Test
-    fun `each plain style recolors the background and draws only the note`() {
-        for ((style, background, glyph) in listOf(
-            Triple(IconStyle.WHITE_ON_BLACK, "#ff000000", "#ffffffff"),
-            Triple(IconStyle.BLACK_ON_WHITE, "#ffffffff", "#ff000000"),
+    fun `each plain style recolors the background and keeps layered grayscale note depth`() {
+        for ((style, background, glyph, cyanShade, redShade) in listOf(
+            listOf(IconStyle.WHITE_ON_BLACK, "#ff000000", "#ffffffff", "#ffc8c8c8", "#ff929292"),
+            listOf(IconStyle.BLACK_ON_WHITE, "#ffffffff", "#ff000000", "#ff4d4d4d", "#ff7d7d7d"),
         )) {
             val icon = parse(ADAPTIVE_ICON)
-            assertTrue(restyleAdaptiveIcon(icon, layers(), style))
+            assertTrue(restyleAdaptiveIcon(icon, layers(), style as IconStyle))
             val root = icon.documentElement
             val back = layer(root, "background")
             assertFalse(back.hasAttribute("android:drawable"))
-            assertEquals(listOf(SQUARE to background), paths(inlineVector(back)))
+            assertEquals(listOf(SQUARE to background as String), paths(inlineVector(back)))
             val front = layer(root, "foreground")
             assertFalse(front.hasAttribute("android:drawable"))
-            assertEquals(listOf(WHITE_NOTE to glyph), paths(inlineVector(front)))
+            val frontPaths = paths(inlineVector(front))
+            assertEquals(7, frontPaths.size)
+            assertEquals(listOf(cyanShade, cyanShade, cyanShade, redShade, redShade, redShade, glyph), frontPaths.map { it.second })
             assertEquals(listOf(WHITE_NOTE to GLYPH_FILL), paths(inlineVector(layer(root, "monochrome"))))
             // c26 declares aapt, so the copy's prefix moves to the root, where it still resolves.
             assertEquals("http://schemas.android.com/aapt", root.getAttribute("xmlns:aapt"))
