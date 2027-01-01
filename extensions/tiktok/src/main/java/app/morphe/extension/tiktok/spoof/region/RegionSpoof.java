@@ -203,7 +203,6 @@ public final class RegionSpoof {
 
     /** The kind of fill a request's path asks for, with the switch it needs on. Zero for none. */
     private static long fillOf(@Nullable String path) {
-        if (isSignIn(path)) return Settings.REGION_REQUEST_SPOOF.get() ? SIGN_IN_FILL : 0;
         if (isForYouFeed(path) && Settings.SIM_SPOOF.get() && Settings.SIM_SPOOF_FEED_REAL.get()
                 && !Settings.FORCE_SIM_REGION.get()) {
             return FEED_FILL;

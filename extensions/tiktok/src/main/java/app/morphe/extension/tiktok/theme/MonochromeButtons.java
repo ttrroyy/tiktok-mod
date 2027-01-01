@@ -71,10 +71,22 @@ public final class MonochromeButtons {
         Drawable bg = button.getBackground();
         if (bg == null) return;
         boolean lightScreen = isOnLightSurface(button);
-        int token = (System.identityHashCode(bg) << 1) | (lightScreen ? 1 : 0);
+        int baseToken = (System.identityHashCode(bg) << 2) | (lightScreen ? 2 : 0);
         Object prev = button.getTag(STATE_TAG);
-        if (prev instanceof Integer && (Integer) prev == token) {
-            return;
+        if (prev instanceof Integer) {
+            int saved = (Integer) prev;
+            if ((saved & ~1) == baseToken) {
+                // Fast path: 2-instruction guard in case TikTok overwrote text color back to white
+                // after setBackground (e.g. RelationButton "Подписаться").
+                if ((saved & 1) != 0 && button instanceof TextView) {
+                    TextView tv = (TextView) button;
+                    int c = tv.getCurrentTextColor();
+                    if (c != Color.BLACK && c != 0x88000000 && (isLightColor(c) || isTikTokBrandRed(c) || Color.alpha(c) < 160)) {
+                        tv.setTextColor(BLACK_TEXT_CSL);
+                    }
+                }
+                return;
+            }
         }
         IN_HOOK.set(Boolean.TRUE);
         try {
@@ -84,11 +96,48 @@ public final class MonochromeButtons {
                 ensureBlackText((TextView) button);
                 ensureBlackTuxIconTint(button);
             }
-            button.setTag(STATE_TAG, token);
+            button.setTag(STATE_TAG, baseToken | (whiteButton ? 1 : 0));
         } catch (Throwable ignored) {
             // Never disrupt rendering on unexpected OEM/framework Drawable subclasses.
         } finally {
             IN_HOOK.remove();
+        }
+    }
+
+    /** Primary ball color for dual-ball loading spinners (black on light, white on dark). */
+    public static int dualBallColor1(View view) {
+        return view != null && isOnLightSurface(view) ? 0xFF161823 : Color.WHITE;
+    }
+
+    /** Secondary ball color for dual-ball loading spinners (visible neutral gray on both themes). */
+    public static int dualBallColor2(View view) {
+        return 0xFF8E8E93;
+    }
+
+    /** Forces crisp black text and icons inside AndInflater's white floating Inbox notification bubble. */
+    public static void applyInboxBubbleContrast(View root) {
+        if (root == null) return;
+        if (root instanceof TextView) {
+            TextView tv = (TextView) root;
+            tv.setTextColor(Color.BLACK);
+            if (Build.VERSION.SDK_INT >= 23) {
+                tv.setCompoundDrawableTintList(BLACK_TEXT_CSL);
+            }
+            return;
+        }
+        if (root instanceof android.widget.ImageView) {
+            // Leave the white bubble pointer triangle (0x7f0a50f4) white so it matches the bubble fill.
+            if (root.getId() != 0x7f0a50f4) {
+                ((android.widget.ImageView) root).setColorFilter(Color.BLACK);
+            }
+            return;
+        }
+        if (root instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) root;
+            int count = vg.getChildCount();
+            for (int i = 0; i < count; i++) {
+                applyInboxBubbleContrast(vg.getChildAt(i));
+            }
         }
     }
 

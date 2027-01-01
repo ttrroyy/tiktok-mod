@@ -752,7 +752,7 @@ final class L10nTranslationsRu {
         table.put("Also on opened videos",
                 "Также в открытых видео");
         table.put("Also replaces the saved region and country code TikTok sends with every request. Signing in still sends your real region. Your IP address and your account's own rules still apply.",
-                "Также подменяет сохранённый регион и код страны, которые TikTok отправляет с каждым запросом. При входе по-прежнему отправляется ваш настоящий регион. IP-адрес и собственные правила вашего аккаунта продолжают действовать.");
+                "Также подменяет сохранённый регион и код страны, которые TikTok отправляет с каждым запросом, включая вход. IP-адрес и собственные правила вашего аккаунта продолжают действовать.");
         table.put("Also save the video's audio as a separate file.",
                 "Сохраняет звук видео отдельным аудиофайлом.");
         table.put("Also turns on TikTok's own Auto scroll for videos opened from search. Restart TikTok to apply this.",

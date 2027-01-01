@@ -75,5 +75,10 @@ val singleShareSheetPatch = bytecodePatch(
         val lifecycle = mutableClassDefBy("Landroidx/fragment/app/DialogFragment;")
             .methods.single { it.name == "onStart" && it.parameterTypes.isEmpty() && it.returnType == "V" }
         lifecycle.addInstruction(0, "invoke-static/range {p0 .. p0}, $GUARD->started(Ljava/lang/Object;)V")
+        val onDismiss = mutableClassDefBy("Landroidx/fragment/app/DialogFragment;")
+            .methods.firstOrNull {
+                it.name == "onDismiss" && it.parameterTypes == listOf("Landroid/content/DialogInterface;") && it.returnType == "V"
+            }
+        onDismiss?.addInstruction(0, "invoke-static/range {p0 .. p0}, $GUARD->dismissed(Ljava/lang/Object;)V")
     }
 }

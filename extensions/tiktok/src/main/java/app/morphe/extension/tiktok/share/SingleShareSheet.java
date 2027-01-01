@@ -31,12 +31,18 @@ public final class SingleShareSheet {
         if (opening != null) {
             Object sheet = opening.sheet.get();
             if (sheet != null) {
-                boolean dismissed = Boolean.TRUE.equals(Reflect.readField(sheet, "mDismissed"));
+                boolean dismissed = Boolean.TRUE.equals(Reflect.readField(sheet, "mDismissed"))
+                        || Boolean.TRUE.equals(Reflect.invoke(sheet, "isRemoving"))
+                        || Boolean.TRUE.equals(Reflect.invoke(sheet, "isDetached"));
                 if (!dismissed) {
                     Object dialog = Reflect.invoke(sheet, "getDialog");
-                    if (dialog instanceof Dialog && ((Dialog) dialog).isShowing()) return false;
-                    if (Boolean.TRUE.equals(Reflect.invoke(sheet, "isAdded"))) return false;
-                    if (SystemClock.uptimeMillis() - opening.at < PENDING_MS) return false;
+                    if (dialog instanceof Dialog) {
+                        // Trust the actual dialog window: if it is no longer showing, allow reopening immediately.
+                        if (((Dialog) dialog).isShowing()) return false;
+                    } else {
+                        if (Boolean.TRUE.equals(Reflect.invoke(sheet, "isAdded"))) return false;
+                        if (SystemClock.uptimeMillis() - opening.at < PENDING_MS) return false;
+                    }
                 }
             } else if (SystemClock.uptimeMillis() - opening.at < PENDING_MS) {
                 return false;
@@ -62,6 +68,12 @@ public final class SingleShareSheet {
                 .equals(content.getClass().getName())) return;
         Object activity = Reflect.invoke(sheet, "getActivity");
         if (activity instanceof Activity) completed((Activity) activity, sheet);
+    }
+
+    /** Clears a tracked share sheet immediately when its DialogFragment is dismissed. */
+    public static synchronized void dismissed(Object sheet) {
+        if (sheet == null) return;
+        openings.entrySet().removeIf(entry -> entry.getValue().sheet.get() == sheet);
     }
 
     static synchronized void resetForTests() { openings.clear(); }

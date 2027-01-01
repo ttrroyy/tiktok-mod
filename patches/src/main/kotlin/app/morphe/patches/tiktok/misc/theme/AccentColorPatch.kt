@@ -10,6 +10,7 @@ import app.morphe.patcher.patch.colorOption
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patches.shared.compat.AppCompatibilities
 import app.morphe.patches.tiktok.misc.branding.readXml
+import app.morphe.patches.tiktok.misc.branding.recolorLauncherPngToMonochrome
 import app.morphe.patches.tiktok.misc.diagnostics.BUILD_DETAILS_ASSET
 import app.morphe.patches.tiktok.misc.diagnostics.BuildDetails
 import app.morphe.patches.tiktok.misc.diagnostics.buildDetailsPatch
@@ -175,11 +176,17 @@ val accentColorPatch = resourcePatch(
             }
             for ((badge, literal) in badges) {
                 val color = accentRecolor(wallpaper, target, wallpaperLiterals)(literal) ?: continue
-                document(badge.relativeTo(get(".")).invariantSeparatorsPath).use { setBadgeFill(it, color) }
+                document(badge.relativeTo(get(".")).invariantSeparatorsPath).use { xml ->
+                    setBadgeFill(xml, color)
+                    if (!wallpaper && isLightAccent(target)) {
+                        ensureShapeStroke(xml, "1dp", "#ff000000")
+                    }
+                }
             }
             // When using a monochrome white/light accent, also recolor TikTok's brand-red color
-            // literals in ALL values*/colors.xml and drawable XMLs (including notification pills,
-            // red buttons, dual-color TikTok logos, camera/photo vectors and badges).
+            // literals in ALL values*/colors.xml, color*/*.xml, and drawable XMLs (including
+            // notification pills, red buttons, dual-color TikTok logos, camera/photo vectors,
+            // dual-ball spinner fallback colors, and bottom-nav create icons).
             if (!wallpaper && isLightAccent(target)) {
                 decode("res/values*/colors.xml")
                 val allColorFiles = get("res").listFiles().orEmpty()
@@ -191,9 +198,52 @@ val accentColorPatch = resourcePatch(
                         for (index in 0 until entries.length) {
                             val entry = entries.item(index) as Element
                             val literal = entry.textContent.trim()
-                            if (isTikTokBrandRed(literal)) {
-                                entry.textContent = accentShade(literal, target)
+                            when {
+                                isTikTokBrandRed(literal) -> entry.textContent = accentShade(literal, target)
+                                entry.getAttribute("name") == "we" && isTikTokBrandCyan(literal) ->
+                                    entry.textContent = "#ff8e8e93"
                             }
+                        }
+                    }
+                }
+                // Static defense-in-depth for LX/03I6 dual-ball spinner cyan token (a9t/ao5).
+                val cyanBallAttrs = DUAL_BALL_CYAN_STYLE_ATTRS[packageMetadata.versionName].orEmpty()
+                if (cyanBallAttrs.isNotEmpty()) {
+                    for (file in files) {
+                        document(file.relativeTo(get(".")).invariantSeparatorsPath).use { xml ->
+                            val items = xml.getElementsByTagName("item")
+                            for (index in 0 until items.length) {
+                                val item = items.item(index) as Element
+                                if (item.getAttribute("name") in cyanBallAttrs && isTikTokBrandCyan(item.textContent)) {
+                                    item.textContent = "#ff8e8e93"
+                                }
+                            }
+                        }
+                    }
+                }
+                // ColorStateList selectors under res/color*/ (e.g. color/a3w on 48.4.2).
+                decode("res/color*/*.xml")
+                val colorStateDirs = get("res").listFiles().orEmpty()
+                    .filter { it.isDirectory && (it.name == "color" || it.name.startsWith("color-")) }
+                for (dir in colorStateDirs) {
+                    for (xmlFile in dir.listFiles().orEmpty().filter { it.isFile && it.extension == "xml" }) {
+                        val raw = xmlFile.readText(Charsets.UTF_8)
+                        if (!raw.contains("#")) continue
+                        val parsed = try { readXml(xmlFile) } catch (_: Exception) { continue }
+                        if (!hasBrandRedAttr(parsed, setOf("android:color"))) continue
+                        document(xmlFile.relativeTo(get(".")).invariantSeparatorsPath).use { xml ->
+                            replaceBrandRedAttrs(xml, setOf("android:color"), target)
+                        }
+                    }
+                }
+                // Bottom navigation '+' create button PNGs (cyan + red slivers -> layered monochrome).
+                val createIcons = CREATE_TAB_ICONS[packageMetadata.versionName].orEmpty()
+                if (createIcons.isNotEmpty()) {
+                    decode(*createIcons.map { "res/drawable*/$it.png" }.toTypedArray())
+                    for (name in createIcons) {
+                        for (png in drawables.map { it.resolve("$name.png") }.filter { it.isFile }) {
+                            val converted = recolorLauncherPngToMonochrome(png.readBytes(), darkBackground = true) ?: continue
+                            png.writeBytes(converted)
                         }
                     }
                 }
@@ -235,6 +285,7 @@ val accentColorPatch = resourcePatch(
                                 replaceTikTokLogoAttrs(xml, brandRedDrawableAttrs)
                             } else {
                                 replaceBrandRedAttrs(xml, brandRedDrawableAttrs, target)
+                                ensureBadgeStrokeIfNeeded(xml)
                             }
                         }
                     }
@@ -291,9 +342,23 @@ internal val ACCENT_TOKENS: Map<String, Map<String, Pair<String, String>>> = lin
     ),
 )
 
-/** Text/icon palette tokens drawn on top of UIShapePrimary buttons and bubbles. */
+/**
+ * Light-palette text/icon tokens drawn on top of UIShapePrimary buttons and bubbles.
+ * Keep dark-palette copies (`akz`, `al7`) white so dark-mode video overlays (e.g. Series chips)
+ * never render black text on dark translucent pills.
+ */
 internal val ON_PRIMARY_TEXT_TOKENS: Map<String, Set<String>> = linkedMapOf(
-    "48.4.2" to setOf("akz", "b0b", "al7", "b0j"),
+    "48.4.2" to setOf("b0b", "b0j"),
+)
+
+/** Dual-ball spinner cyan theme attrs mapped to neutral gray in monochrome builds. */
+internal val DUAL_BALL_CYAN_STYLE_ATTRS: Map<String, Set<String>> = linkedMapOf(
+    "48.4.2" to setOf("a9t", "ao5"),
+)
+
+/** Bottom navigation '+' create button PNGs containing brand cyan/red slivers. */
+internal val CREATE_TAB_ICONS: Map<String, List<String>> = linkedMapOf(
+    "48.4.2" to listOf("c1b", "c1g"),
 )
 
 /**
@@ -446,7 +511,8 @@ internal fun recolorBrandRedStyleItems(styles: Document, names: Set<String>, tar
         // handles button fill + stroke + black text, while light-theme link attrs stay dark gray/black
         // or pure white for fills. Recolor toward target preserves alpha shades cleanly.
         val parentName = (item.parentNode as? Element)?.getAttribute("name").orEmpty()
-        item.textContent = if (parentName in setOf("a18", "a12", "a11", "a10", "a1a", "wp", "wr") && name in setOf("aqg", "cgy", "fcz")) {
+        // Only invert light-theme link attrs to black; dark-theme `wp` stays light/white.
+        item.textContent = if (parentName in setOf("a18", "a12", "a11", "a10", "a1a", "wr") && name in setOf("aqg", "cgy", "fcz")) {
             "#ff000000"
         } else {
             accentShade(literal, target)
@@ -605,6 +671,46 @@ internal fun badgeFill(drawable: Document, colors: Map<String, String>): String?
 /** Fills the badge shape [drawable] with [color], a literal or a color reference. */
 internal fun setBadgeFill(drawable: Document, color: String) {
     (drawable.getElementsByTagName("solid").item(0) as Element).setAttribute("android:color", color)
+}
+
+/** Ensures a `<shape>` drawable has a thin crisp outline so white dots/pills stay visible on white. */
+internal fun ensureShapeStroke(drawable: Document, width: String, color: String) {
+    val root = drawable.documentElement ?: return
+    if (root.tagName != "shape") return
+    if (root.getElementsByTagName("stroke").length > 0) return
+    val stroke = drawable.createElement("stroke")
+    stroke.setAttribute("android:width", width)
+    stroke.setAttribute("android:color", color)
+    root.appendChild(stroke)
+}
+
+/** Adds a thin black border to oval or pill `<shape>` badges that were recolored to solid white. */
+internal fun ensureBadgeStrokeIfNeeded(drawable: Document) {
+    val root = drawable.documentElement ?: return
+    if (root.tagName != "shape") return
+    if (root.getElementsByTagName("stroke").length > 0) return
+    val isOval = root.getAttribute("android:shape") == "oval"
+    val sizes = root.getElementsByTagName("size")
+    val smallSize = (0 until sizes.length).any { idx ->
+        val el = sizes.item(idx) as Element
+        val w = el.getAttribute("android:width").removeSuffix("dp").removeSuffix("dip").toFloatOrNull()
+        val h = el.getAttribute("android:height").removeSuffix("dp").removeSuffix("dip").toFloatOrNull()
+        (w != null && w <= 32f) || (h != null && h <= 32f)
+    }
+    val corners = root.getElementsByTagName("corners")
+    val pillCorner = (0 until corners.length).any { idx ->
+        val el = corners.item(idx) as Element
+        val r = el.getAttribute("android:radius").removeSuffix("dp").removeSuffix("dip").toFloatOrNull()
+        r != null && r >= 50f
+    }
+    val solids = root.getElementsByTagName("solid")
+    val solidWhite = (0 until solids.length).any { idx ->
+        val c = (solids.item(idx) as Element).getAttribute("android:color").trim().lowercase(Locale.ROOT)
+        c == "#ffffffff" || c == "#ffffff"
+    }
+    if (solidWhite && (isOval || smallSize || pillCorner)) {
+        ensureShapeStroke(drawable, "1dp", "#ff000000")
+    }
 }
 
 /**
