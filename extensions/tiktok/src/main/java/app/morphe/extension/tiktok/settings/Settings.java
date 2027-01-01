@@ -1383,16 +1383,12 @@ public class Settings extends BaseSettings {
     public static void upgradeModDefaults() {
         if (Settings.MOD_MENU_REVISION.savedValue() >= 7) return;
         Settings.SIM_SPOOF_FEED_REAL.save(false);
-        if (Settings.MOD_MENU_REVISION.savedValue() >= 6) {
-            Settings.MOD_MENU_REVISION.save(7);
-            return;
-        }
         Settings.SKIP_PASSKEY_SIGN_IN.save(true);
+        Settings.FORCE_SIM_REGION.save(false);
         if (Settings.MOD_MENU_REVISION.savedValue() >= 5) {
             Settings.MOD_MENU_REVISION.save(7);
             return;
         }
-        Settings.FORCE_SIM_REGION.save(false);
         if (Settings.MOD_MENU_REVISION.savedValue() >= 4) {
             Settings.MOD_MENU_REVISION.save(7);
             return;

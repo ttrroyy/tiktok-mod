@@ -41,6 +41,9 @@ public class SimPresetsTest {
         SimPreset serbia = SimPresets.findSelected("rs", "22003", "mt:s");
         assertEquals("Europe/Belgrade", serbia.timeZone);
         assertTrue(serbia.matches("serbia"));
+        SimPreset turkmenistan = SimPresets.findSelected("tm", "43802", "TM Cell");
+        assertEquals("Asia/Ashgabat", turkmenistan.timeZone);
+        assertTrue(turkmenistan.matches("turkmenistan"));
     }
 
     @Test

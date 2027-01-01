@@ -74,6 +74,7 @@ jobs:
             --tests '*ModSettingsLayoutTest' \
             --tests '*SingleShareSheetTest' \
             --tests '*SimRegionFilterTest' \
+            --tests '*SimPresetsTest' \
             --tests '*PasskeySignInTest' \
             --tests '*RegionSpoofTest.aForYouRequestCarriesThePhonesOwnSimWhereTheFieldsHeldThePreset' \
             --no-daemon --dependency-verification=lenient
