@@ -104,6 +104,13 @@ public final class MonochromeButtons {
         }
     }
 
+    /** Forces crisp black text on a white badge pill/dot (e.g. bottom Inbox count pill c0x). */
+    public static void forceBlackText(View view) {
+        if (view instanceof TextView) {
+            ((TextView) view).setTextColor(Color.BLACK);
+        }
+    }
+
     /** Primary ball color for dual-ball loading spinners (black on light, white on dark). */
     public static int dualBallColor1(View view) {
         return view != null && isOnLightSurface(view) ? 0xFF161823 : Color.WHITE;
