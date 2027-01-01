@@ -114,6 +114,37 @@ class CustomLauncherIconTest {
         assertEquals(IconStyle.BLACK, iconStyle(" black "))
         assertThrows(PatchException::class.java) { iconStyle("purple") }
         assertThrows(PatchException::class.java) { iconStyle(null) }
+    }
+
+    @Test
+    fun `legacy mipmap PNG icons convert both palette and RGBA to layered monochrome`() {
+        val rgba = BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB).apply {
+            setRGB(0, 0, 0xff161823.toInt()) // dark bg -> black
+            setRGB(1, 0, 0xffffffff.toInt()) // white -> white
+            setRGB(2, 0, 0xff25f4ee.toInt()) // cyan -> #c8c8c8
+            setRGB(3, 0, 0xfffe2c55.toInt()) // red -> #929292
+        }
+        val rgbaBytes = encode(rgba, interlaced = false)
+        val monoRgba = recolorLauncherPngToMonochrome(rgbaBytes, darkBackground = true)
+        assertNotNull(monoRgba)
+        val decoded = ImageIO.read(monoRgba!!.inputStream())
+        assertEquals(0xff000000.toInt(), decoded.getRGB(0, 0))
+        assertEquals(0xffffffff.toInt(), decoded.getRGB(1, 0))
+        assertEquals(0xffc8c8c8.toInt(), decoded.getRGB(2, 0))
+        assertEquals(0xff929292.toInt(), decoded.getRGB(3, 0))
+
+        val pal = SIGNATURE + ihdr(2, 1, 8, 3) +
+            chunk("PLTE", byteArrayOf(0x25, 0xf4.toByte(), 0xee.toByte(), 0xfe.toByte(), 0x2c, 0x55)) +
+            chunk("IDAT", deflate(byteArrayOf(0, 0, 1))) + chunk("IEND", ByteArray(0))
+        val monoPal = recolorLauncherPngToMonochrome(pal, darkBackground = true)
+        assertNotNull(monoPal)
+        val palImg = ImageIO.read(monoPal!!.inputStream())
+        assertEquals(0xffc8c8c8.toInt(), palImg.getRGB(0, 0))
+        assertEquals(0xff929292.toInt(), palImg.getRGB(1, 0))
+    }
+
+    @Test
+    fun `missing foreground note or non-vector background is refused`() {
 
         val noNote = parse(FOREGROUND.replace("#ffffffff", "#ff25f4ee")).documentElement
         val icon = parse(ADAPTIVE_ICON)

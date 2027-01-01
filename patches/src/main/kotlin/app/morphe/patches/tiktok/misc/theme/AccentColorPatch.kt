@@ -70,6 +70,9 @@ val accentColorPatch = resourcePatch(
     )
     // The text on Lynx pages, the search page's suggested words among them, carries its own colors (#163).
     dependsOn(lynxTextAccentPatch { followWallpaper == true || solidAccent(accent) != TIKTOK_ACCENT })
+    dependsOn(monochromeButtonsPatch {
+        followWallpaper != true && solidAccent(accent)?.let(::isLightAccent) == true
+    })
     execute {
         // Checked before anything is read or written, so a refused color changes nothing.
         val target = checkedAccent(accent)
@@ -134,6 +137,12 @@ val accentColorPatch = resourcePatch(
             val onPrimaryTokens = if (!wallpaper && isLightAccent(target)) {
                 ON_PRIMARY_TEXT_TOKENS[packageMetadata.versionName].orEmpty()
             } else emptySet()
+            val lightTextTokens = if (!wallpaper && isLightAccent(target)) {
+                LIGHT_THEME_TEXT_PRIMARY_TOKENS[packageMetadata.versionName].orEmpty()
+            } else emptySet()
+            val extraBrandRedStyleAttrs = if (!wallpaper && isLightAccent(target)) {
+                EXTRA_BRAND_RED_STYLE_ATTRS[packageMetadata.versionName].orEmpty()
+            } else emptySet()
             val inverseLayouts = if (!wallpaper && isLightAccent(target)) {
                 ON_PRIMARY_INVERSE_LAYOUTS[packageMetadata.versionName]
             } else null
@@ -142,6 +151,12 @@ val accentColorPatch = resourcePatch(
                     recolorAccentItems(it, tokens, accentRecolor(wallpaper, target, wallpaperLiterals))
                     if (onPrimaryTokens.isNotEmpty()) {
                         recolorOnPrimaryItems(it, onPrimaryTokens, "#ff000000")
+                    }
+                    if (lightTextTokens.isNotEmpty()) {
+                        recolorOnPrimaryItems(it, lightTextTokens, "#ff000000")
+                    }
+                    if (extraBrandRedStyleAttrs.isNotEmpty()) {
+                        recolorBrandRedStyleItems(it, extraBrandRedStyleAttrs, target)
                     }
                 }
             }
@@ -163,11 +178,15 @@ val accentColorPatch = resourcePatch(
                 document(badge.relativeTo(get(".")).invariantSeparatorsPath).use { setBadgeFill(it, color) }
             }
             // When using a monochrome white/light accent, also recolor TikTok's brand-red color
-            // literals in colors.xml and drawable XMLs (including notification pills, red buttons,
-            // camera/photo vectors and badges).
+            // literals in ALL values*/colors.xml and drawable XMLs (including notification pills,
+            // red buttons, dual-color TikTok logos, camera/photo vectors and badges).
             if (!wallpaper && isLightAccent(target)) {
-                if (colorsFile.isFile) {
-                    document(colorsFile.relativeTo(get(".")).invariantSeparatorsPath).use { xml ->
+                decode("res/values*/colors.xml")
+                val allColorFiles = get("res").listFiles().orEmpty()
+                    .filter { it.isDirectory && it.name.startsWith("values") }
+                    .map { it.resolve(WALLPAPER_COLORS_FILE) }.filter { it.isFile }
+                for (cf in allColorFiles) {
+                    document(cf.relativeTo(get(".")).invariantSeparatorsPath).use { xml ->
                         val entries = xml.getElementsByTagName("color")
                         for (index in 0 until entries.length) {
                             val entry = entries.item(index) as Element
@@ -178,6 +197,10 @@ val accentColorPatch = resourcePatch(
                         }
                     }
                 }
+                // Preserve adaptive launcher icon foreground XMLs so CustomLauncherIconPatch can
+                // map original cyan/red slivers into true layered monochrome gray shades.
+                decode("res/mipmap*/*.xml")
+                val protectedDrawables = adaptiveIconForegroundNames(get("res"))
                 decode("res/drawable*/*.xml")
                 val brandRedDrawableAttrs = setOf(
                     "android:color", "android:fillColor", "android:strokeColor",
@@ -186,12 +209,19 @@ val accentColorPatch = resourcePatch(
                 for (dir in drawables) {
                     val xmlFiles = dir.listFiles().orEmpty().filter { it.isFile && it.extension == "xml" }
                     for (xmlFile in xmlFiles) {
+                        if (xmlFile.nameWithoutExtension in protectedDrawables) continue
                         val raw = xmlFile.readText(Charsets.UTF_8)
                         if (!raw.contains("#")) continue
                         val parsed = try { readXml(xmlFile) } catch (_: Exception) { continue }
-                        if (!hasBrandRedAttr(parsed, brandRedDrawableAttrs)) continue
+                        val hasRed = hasBrandRedAttr(parsed, brandRedDrawableAttrs)
+                        val hasCyan = hasTikTokCyanAttr(parsed, brandRedDrawableAttrs)
+                        if (!hasRed && !hasCyan) continue
                         document(xmlFile.relativeTo(get(".")).invariantSeparatorsPath).use { xml ->
-                            replaceBrandRedAttrs(xml, brandRedDrawableAttrs, target)
+                            if (hasCyan) {
+                                replaceTikTokLogoAttrs(xml, brandRedDrawableAttrs)
+                            } else {
+                                replaceBrandRedAttrs(xml, brandRedDrawableAttrs, target)
+                            }
                         }
                     }
                 }
@@ -253,6 +283,27 @@ internal val ON_PRIMARY_TEXT_TOKENS: Map<String, Set<String>> = linkedMapOf(
 )
 
 /**
+ * Light-theme UITextPrimary / UITextPrimaryDisplay tokens: on white screens they must be crisp
+ * black (#000000) instead of near-white gray (#dddddd), so links like "Войти" stay readable.
+ */
+internal val LIGHT_THEME_TEXT_PRIMARY_TOKENS: Map<String, Set<String>> = linkedMapOf(
+    "48.4.2" to setOf("b1i", "b1j"),
+)
+
+/**
+ * Additional brand-red theme attrs in 48.4.2 styles (e.g. style/a12, a18, aai, wp, wr, ld, le)
+ * that drive login/sign-up buttons and primary links outside the 7 core TUX tokens.
+ */
+internal val EXTRA_BRAND_RED_STYLE_ATTRS: Map<String, Set<String>> = linkedMapOf(
+    "48.4.2" to setOf(
+        "r2", "r3", "r4", "rx", "a05",
+        "a9e", "a9r", "anq", "ao3", "aqg",
+        "cca", "ccu", "cd7", "cgy",
+        "f5t", "f5u", "f5v", "f7n", "f_x", "fb5", "fcz", "fd0", "fd9",
+    ),
+)
+
+/**
  * Layouts whose entire foreground uses a constant-white attr (e.g. `?attr/hr` on the floating
  * inbox bubble and unread count pills) directly on top of a UIShapePrimary / badge background.
  * When the accent is light/white, invert that foreground attr in those layouts to black so text
@@ -300,7 +351,104 @@ internal fun isTikTokBrandRed(literal: String): Boolean {
     return hex6 in setOf(
         "fe2c55", "fe2c54", "ff2c55", "fd2c55", "f1204a", "ff3b5c",
         "ff576f", "ff5767", "ff0050", "ee1d52", "e10543", "e60541", "b50030",
+        "f93659", "ff3969", "ff3a69", "ff4651", "ff2d55",
     )
+}
+
+internal fun isTikTokBrandCyan(literal: String): Boolean {
+    val normalized = literal.trim().lowercase(Locale.ROOT)
+    val hex6 = when {
+        normalized.startsWith("#") && normalized.length == 7 -> normalized.substring(1)
+        normalized.startsWith("#") && normalized.length == 9 -> normalized.substring(3)
+        else -> return false
+    }
+    return hex6 in setOf("25f4ee", "20d5ec", "2dccd3", "00f2ea", "69c9d0")
+}
+
+internal fun hasTikTokCyanAttr(xml: Document, attrNames: Set<String>): Boolean {
+    var found = false
+    fun visit(node: org.w3c.dom.Node) {
+        if (found) return
+        val attrs = node.attributes
+        if (attrs != null) {
+            for (i in 0 until attrs.length) {
+                val attr = attrs.item(i)
+                if (attr.nodeName in attrNames && isTikTokBrandCyan(attr.nodeValue)) {
+                    found = true
+                    return
+                }
+            }
+        }
+        val children = node.childNodes
+        for (i in 0 until children.length) visit(children.item(i))
+    }
+    xml.documentElement?.let(::visit)
+    return found
+}
+
+/** Recolors dual-color TikTok logos/gradients to layered monochrome grays (preserving alpha). */
+internal fun replaceTikTokLogoAttrs(xml: Document, attrNames: Set<String>) {
+    fun withAlpha(literal: String, rgbHex: String): String {
+        val hex = literal.trim().removePrefix("#")
+        val alpha = if (hex.length == 8) hex.substring(0, 2).lowercase(Locale.ROOT) else "ff"
+        return "#$alpha$rgbHex"
+    }
+    fun visit(node: org.w3c.dom.Node) {
+        val attrs = node.attributes
+        if (attrs != null) {
+            for (i in 0 until attrs.length) {
+                val attr = attrs.item(i)
+                if (attr.nodeName !in attrNames) continue
+                val value = attr.nodeValue.trim()
+                when {
+                    isTikTokBrandCyan(value) -> attr.nodeValue = withAlpha(value, "c8c8c8")
+                    isTikTokBrandRed(value) -> attr.nodeValue = withAlpha(value, "929292")
+                }
+            }
+        }
+        val children = node.childNodes
+        for (i in 0 until children.length) visit(children.item(i))
+    }
+    xml.documentElement?.let(::visit)
+}
+
+internal fun recolorBrandRedStyleItems(styles: Document, names: Set<String>, target: String) {
+    val items = styles.getElementsByTagName("item")
+    for (index in 0 until items.length) {
+        val item = items.item(index) as Element
+        val name = item.getAttribute("name")
+        if (name !in names) continue
+        val literal = item.textContent.trim()
+        if (!isTikTokBrandRed(literal)) continue
+        // `rx`, `r2..r4`, `a05`, `f7n`, `fb5` include both fills and light-theme links; MonochromeButtons
+        // handles button fill + stroke + black text, while light-theme link attrs stay dark gray/black
+        // or pure white for fills. Recolor toward target preserves alpha shades cleanly.
+        val parentName = (item.parentNode as? Element)?.getAttribute("name").orEmpty()
+        item.textContent = if (parentName in setOf("a18", "a12", "a11", "a10", "a1a", "wp", "wr") && name in setOf("aqg", "cgy", "fcz")) {
+            "#ff000000"
+        } else {
+            accentShade(literal, target)
+        }
+    }
+}
+
+private fun adaptiveIconForegroundNames(res: File): Set<String> {
+    val protectedNames = mutableSetOf<String>()
+    val mipmapDirs = res.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith("mipmap") }
+    for (dir in mipmapDirs) {
+        for (file in dir.listFiles().orEmpty().filter { it.isFile && it.extension == "xml" }) {
+            val doc = try { readXml(file) } catch (_: Exception) { continue }
+            if (doc.documentElement?.tagName != "adaptive-icon") continue
+            val children = doc.documentElement.childNodes
+            for (i in 0 until children.length) {
+                val el = children.item(i) as? Element ?: continue
+                if (el.tagName != "foreground") continue
+                val ref = el.getAttribute("android:drawable")
+                if (ref.startsWith("@drawable/")) protectedNames += ref.removePrefix("@drawable/")
+            }
+        }
+    }
+    return protectedNames
 }
 
 internal fun hasBrandRedAttr(xml: Document, attrNames: Set<String>): Boolean {

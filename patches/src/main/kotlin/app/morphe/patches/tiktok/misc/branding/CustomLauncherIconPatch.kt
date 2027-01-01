@@ -129,6 +129,23 @@ val customLauncherIconPatch = resourcePatch(
                 restyleAdaptiveIcon(icon, layer, chosen, pictureReference)
             }
         }
+        // Also convert all legacy/round/alternate mipmap-*dpi/*.png launcher icons to matching
+        // layered monochrome depth so App Info, Task Switcher, older launchers and dialogs never
+        // show the old colored TikTok logo.
+        if (picture == null && (chosen == IconStyle.WHITE_ON_BLACK || chosen == IconStyle.BLACK_ON_WHITE)) {
+            decode("res/mipmap*/*.png")
+            val darkBackground = chosen == IconStyle.WHITE_ON_BLACK
+            val mipmapDirs = res.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith("mipmap") }
+            var convertedPngs = 0
+            for (dir in mipmapDirs) {
+                for (pngFile in dir.listFiles().orEmpty().filter { it.isFile && it.extension.equals("png", ignoreCase = true) }) {
+                    val converted = recolorLauncherPngToMonochrome(pngFile.readBytes(), darkBackground) ?: continue
+                    pngFile.writeBytes(converted)
+                    convertedPngs++
+                }
+            }
+            println("[Custom launcher icon] Converted $convertedPngs legacy mipmap PNG icons to layered monochrome.")
+        }
         BuildDetails.applied(get(BUILD_DETAILS_ASSET), "customLauncherIcon")
     }
 }
@@ -487,18 +504,173 @@ private fun monochromeShade(color: String, darkBackground: Boolean): String {
     val r = (rgb shr 16) and 0xff
     val g = (rgb shr 8) and 0xff
     val b = rgb and 0xff
-    val gray = when {
-        // Cyan/teal offset sliver: brighter silver, slightly darker than pure white.
-        g >= r + 30 && b >= r + 30 -> if (darkBackground) 0xc8 else 0x4d
-        // Red/pink offset sliver: slightly deeper gray for subtle 3D layered depth.
-        r >= g + 30 && r >= b + 30 -> if (darkBackground) 0x92 else 0x7d
-        else -> {
-            val luma = (0.299 * r + 0.587 * g + 0.114 * b).toInt()
-            if (darkBackground) luma.coerceIn(0x8c, 0xdc) else (255 - luma).coerceIn(0x40, 0x88)
-        }
-    }
+    val gray = monochromeRgbGray(r, g, b, darkBackground)
     val hh = gray.toString(16).padStart(2, '0')
     return "#$alpha$hh$hh$hh"
+}
+
+private fun monochromeRgbGray(r: Int, g: Int, b: Int, darkBackground: Boolean): Int {
+    // Pure / near-white note glyph
+    if (r >= 242 && g >= 242 && b >= 242) return if (darkBackground) 0xff else 0x00
+    // Very dark background (black / #161823 navy)
+    if (r <= 40 && g <= 40 && b <= 55) return if (darkBackground) 0x00 else 0xff
+    // Cyan/teal offset sliver: brighter silver, slightly darker than pure white.
+    if (g >= r + 30 && b >= r + 30) return if (darkBackground) 0xc8 else 0x4d
+    // Red/pink offset sliver: slightly deeper gray for subtle 3D layered depth.
+    if (r >= g + 30 && r >= b + 30) return if (darkBackground) 0x92 else 0x7d
+    val luma = (0.299 * r + 0.587 * g + 0.114 * b).toInt()
+    return if (darkBackground) luma.coerceIn(0x20, 0xe8) else (255 - luma).coerceIn(0x20, 0xe0)
+}
+
+/**
+ * Converts a legacy mipmap launcher PNG (colorType 3 indexed palette OR colorType 6 8-bit RGBA)
+ * into layered monochrome grayscale matching [IconStyle.WHITE_ON_BLACK] / [IconStyle.BLACK_ON_WHITE],
+ * preserving full transparency without needing AWT/ImageIO (so Morphe Manager works on Android too).
+ */
+internal fun recolorLauncherPngToMonochrome(png: ByteArray, darkBackground: Boolean): ByteArray? {
+    if (png.size < 33 || !png.copyOfRange(0, 8).contentEquals(PNG_SIGNATURE)) return null
+    val chunks = mutableListOf<Pair<String, ByteArray>>()
+    var offset = 8
+    while (offset + 12 <= png.size) {
+        val length = png.bigEndianInt(offset)
+        if (length < 0 || offset + 12 + length > png.size) return null
+        val type = String(png, offset + 4, 4, Charsets.ISO_8859_1)
+        chunks += type to png.copyOfRange(offset + 8, offset + 8 + length)
+        offset += 12 + length
+    }
+    val ihdr = chunks.firstOrNull { it.first == "IHDR" }?.second ?: return null
+    if (ihdr.size != 13) return null
+    val depth = ihdr[8].toInt() and 0xff
+    val colorType = ihdr[9].toInt() and 0xff
+    val interlace = ihdr[12].toInt() and 0xff
+    if (depth != 8 || interlace != 0) return null
+
+    val width = ihdr.bigEndianInt(0)
+    val height = ihdr.bigEndianInt(4)
+
+    fun encodePng(updatedChunks: List<Pair<String, ByteArray>>): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.write(PNG_SIGNATURE)
+        for ((type, data) in updatedChunks) {
+            val typeBytes = type.toByteArray(Charsets.ISO_8859_1)
+            for (s in listOf(24, 16, 8, 0)) out.write((data.size shr s) and 0xff)
+            out.write(typeBytes)
+            out.write(data)
+            val crc = CRC32().apply { update(typeBytes); update(data) }.value
+            for (s in listOf(24, 16, 8, 0)) out.write(((crc shr s) and 0xff).toInt())
+        }
+        return out.toByteArray()
+    }
+
+    if (colorType == 3) {
+        val updated = chunks.map { (type, data) ->
+            if (type != "PLTE") type to data
+            else {
+                val out = data.copyOf()
+                for (i in 0 until out.size - 2 step 3) {
+                    val r = out[i].toInt() and 0xff
+                    val g = out[i + 1].toInt() and 0xff
+                    val b = out[i + 2].toInt() and 0xff
+                    val gray = monochromeRgbGray(r, g, b, darkBackground).toByte()
+                    out[i] = gray; out[i + 1] = gray; out[i + 2] = gray
+                }
+                type to out
+            }
+        }
+        return encodePng(updated)
+    }
+
+    if (colorType == 6) {
+        val bpp = 4
+        val rowBytes = width * bpp
+        val compressed = ByteArrayOutputStream()
+        for ((type, data) in chunks) if (type == "IDAT") compressed.write(data)
+        val raw = try {
+            val inf = Inflater()
+            inf.setInput(compressed.toByteArray())
+            val expected = height * (1 + rowBytes)
+            val buf = ByteArray(expected)
+            val n = inf.inflate(buf)
+            inf.end()
+            if (n != expected) return null
+            buf
+        } catch (_: DataFormatException) {
+            return null
+        }
+        val recon = ByteArray(height * rowBytes)
+        fun paeth(a: Int, b: Int, c: Int): Int {
+            val p = a + b - c
+            val pa = kotlin.math.abs(p - a)
+            val pb = kotlin.math.abs(p - b)
+            val pc = kotlin.math.abs(p - c)
+            return when {
+                pa <= pb && pa <= pc -> a
+                pb <= pc -> b
+                else -> c
+            }
+        }
+        for (y in 0 until height) {
+            val filter = raw[y * (1 + rowBytes)].toInt() and 0xff
+            val srcRow = y * (1 + rowBytes) + 1
+            val dstRow = y * rowBytes
+            val prevRow = (y - 1) * rowBytes
+            for (x in 0 until rowBytes) {
+                val cur = raw[srcRow + x].toInt() and 0xff
+                val a = if (x >= bpp) recon[dstRow + x - bpp].toInt() and 0xff else 0
+                val b = if (y > 0) recon[prevRow + x].toInt() and 0xff else 0
+                val c = if (x >= bpp && y > 0) recon[prevRow + x - bpp].toInt() and 0xff else 0
+                val v = when (filter) {
+                    0 -> cur
+                    1 -> cur + a
+                    2 -> cur + b
+                    3 -> cur + ((a + b) ushr 1)
+                    4 -> cur + paeth(a, b, c)
+                    else -> return null
+                }
+                recon[dstRow + x] = (v and 0xff).toByte()
+            }
+        }
+        val outRaw = ByteArray(height * (1 + rowBytes))
+        for (y in 0 until height) {
+            outRaw[y * (1 + rowBytes)] = 0 // filter type 0
+            val dstRow = y * rowBytes
+            val outRow = y * (1 + rowBytes) + 1
+            for (x in 0 until width) {
+                val i = dstRow + x * 4
+                val r = recon[i].toInt() and 0xff
+                val g = recon[i + 1].toInt() and 0xff
+                val b = recon[i + 2].toInt() and 0xff
+                val a = recon[i + 3]
+                val gray = monochromeRgbGray(r, g, b, darkBackground).toByte()
+                val o = outRow + x * 4
+                outRaw[o] = gray; outRaw[o + 1] = gray; outRaw[o + 2] = gray; outRaw[o + 3] = a
+            }
+        }
+        val deflater = java.util.zip.Deflater()
+        deflater.setInput(outRaw)
+        deflater.finish()
+        val idatOut = ByteArrayOutputStream()
+        val tmp = ByteArray(16384)
+        while (!deflater.finished()) {
+            val n = deflater.deflate(tmp)
+            idatOut.write(tmp, 0, n)
+        }
+        deflater.end()
+        val newChunks = mutableListOf<Pair<String, ByteArray>>()
+        var wroteIdat = false
+        for ((type, data) in chunks) {
+            if (type == "IDAT") {
+                if (!wroteIdat) {
+                    newChunks += "IDAT" to idatOut.toByteArray()
+                    wroteIdat = true
+                }
+            } else {
+                newChunks += type to data
+            }
+        }
+        return encodePng(newChunks)
+    }
+    return null
 }
 
 private fun isGlyphFill(color: String): Boolean = color.lowercase() in setOf(GLYPH_FILL, "#ffffff", "#fff")
